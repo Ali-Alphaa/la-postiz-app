@@ -62,6 +62,26 @@ const X_STYLE = `X post layouts (apply them silently to X posts):
 - Personal story posts use only real material from the brief or the source. If there is none, write only "[NEED: your real story about <topic in a few words>]". Never invent a story.
 - Lists and compare posts may use the full length limit, other layouts stay around 100 to 200 characters.`;
 
+// Short-video and carousel craft for TikTok and Instagram slots, adapted from
+// the MIT licensed social-media-skills (tiktok-script, reels-script,
+// carousel-writer, instagram-seo). Each block is only added to the prompt when
+// the campaign has a slot of that platform.
+const TIKTOK_CRAFT = `TikTok slots (apply silently to TikTok slots):
+- The caption is at most 150 characters with at most 3 hashtags. Its first words carry the search keyword the video is about, in plain words a viewer would type.
+- The mediaIdea holds the whole 20 to 45 second video as a script a person can film: the hook (first 3 seconds), three short beats that each change the shot, then the close. Write each beat as shot, on-screen text and spoken line.
+- The hook works on three channels at once in the first second: a spoken line, bold on-screen text and a striking first frame. No greeting, no intro, no logo. The hook must be true and the video must pay it off.
+- Say the search keyword in the first 3 seconds, in the on-screen text and in the caption.
+- Make the ending feed the start: the last line sets up the first line, or an open question from the hook is answered at the very end, so the video is worth watching twice.
+- Keep it native: one person talking to the viewer, or a screen recording with a voice over. Never a polished ad.
+- Value and proof videos close with a follow or comment prompt. Offer and last videos close with the soft call to action and the link in the caption. Teaser videos close on the open question.`;
+
+const INSTAGRAM_CRAFT = `Instagram slots (apply silently to Instagram slots):
+- The first sentence of the caption (within the first 125 characters) names the topic with a keyword a viewer would search for, and the picture or video shows what the caption says. Use 3 to 5 specific hashtags as topic labels, never keyword stuffing.
+- Choose the format by its job and say which one in the mediaIdea: a Reel to reach new people, a carousel to be saved, a single image only for one short statement.
+- Reel: the mediaIdea holds the script as for TikTok (hook in the first 3 seconds on three channels, three beats that change the shot every few seconds, a close that makes the viewer rewatch). It must work on mute, so the on-screen text carries the whole story. Make it something a viewer would send to a friend, a relatable moment or a useful reference, never a generic tip. Original and native, no watermark from another app, no polished ad.
+- Carousel: the mediaIdea lists the slides. The cover hooks and promises what the swipe gives, readable at thumbnail size. Each slide holds one idea, a short headline and at most one supporting line. Then a payoff slide, then one last slide with one ask, usually to save the post. 5 to 8 slides, no padding.
+- Never invent a number, result or person for a slide.`;
+
 const OFFER_CRAFT = `Offer posts follow four short steps: (1) the hook names the reader's problem, (2) one line makes the free resource wanted by what it helps them do or stop doing, (3) one line builds trust with something true about what it contains, taken from the brief only, (4) the call to action says what they get, that it is free and that it needs an email address. An offer post must still fit its slot's maxLength: the link counts as 23 characters, so aim for about 200 characters of text and never more than 240, and when the four steps do not fit, drop step 3 first, then shorten step 2. Across the campaign alternate desire posts and trust posts instead of repeating one. Create urgency only from a real deadline or limit the brief states, otherwise none.`;
 
 const AnalysisPrompt = z.object({
@@ -437,6 +457,8 @@ Return exactly one entry per post, with the id it was given.`,
   ): Promise<AiResult<CampaignDraft[]>> {
     const profile =
       CAMPAIGN_PROFILES[brief.profile || ''] || CAMPAIGN_PROFILES.trading;
+    const hasPlatform = (platform: string) =>
+      slots.some((slot) => slot.platform === platform);
     const result = await this.parse(
       CampaignDraftPrompt,
       `${profile.intro}
@@ -448,7 +470,8 @@ ${profile.rules.join('\n')}
 - Respect each slot's maxLength (characters). X posts use at most 2 hashtags, Instagram at most 5 specific hashtags, TikTok captions stay short.
 - needsMedia slots also get a mediaIdea: one sentence on the picture, carousel or 20 to 45 second video to make (${profile.mediaExamples}). Text only slots get an empty mediaIdea.
 - Roles: teaser (curiosity, no link), value (${profile.valueRole}), proof (${profile.proofRole}), offer (the free lead magnet), last (a final reminder of the offer, calm, no pressure).
-- TikTok slots: the caption is at most 150 characters with at most 3 hashtags, and the mediaIdea holds the whole 20 to 45 second video script: a hook for the first 3 seconds, three short beats, and the call to action.
+${hasPlatform('tiktok') ? TIKTOK_CRAFT : ''}
+${hasPlatform('instagram') ? INSTAGRAM_CRAFT : ''}
 ${COPY_CRAFT}
 ${OFFER_CRAFT}
 ${X_STYLE}
