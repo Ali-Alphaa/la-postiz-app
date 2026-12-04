@@ -848,6 +848,8 @@ model XVoice {
   integrationId  String?
   samples        Json         @default("[]")
   styleGuide     String?      @db.Text
+  // the tone the writers use by default: voice, blunt or aggressive
+  tone           String       @default("voice")
   generatedAt    DateTime?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt

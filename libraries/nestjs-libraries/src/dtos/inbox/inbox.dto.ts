@@ -7,6 +7,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { VOICE_TONES, VoiceTone } from '@gitroom/helpers/utils/x.library';
 
 export const INBOX_STATUSES = ['OPEN', 'REPLIED', 'DONE'] as const;
 
@@ -60,4 +61,11 @@ export class DmAutomationDto {
 
   @IsBoolean()
   enabled: boolean;
+}
+
+export class InboxDraftDto {
+  // the tone to write in; default: the tone saved on the voice
+  @IsOptional()
+  @IsIn(VOICE_TONES)
+  tone?: VoiceTone;
 }

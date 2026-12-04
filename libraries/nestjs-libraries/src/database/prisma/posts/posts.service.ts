@@ -1358,7 +1358,11 @@ export class PostsService {
       body.text,
       body.count,
       body.maxLength || 280,
-      voice?.styleGuide || undefined
+      this._xVoiceService.withTone(
+        voice?.styleGuide || undefined,
+        voice,
+        body.tone
+      )
     );
     if (result.status !== 'ok' || result.data.length < body.count) {
       throw new BadRequestException(

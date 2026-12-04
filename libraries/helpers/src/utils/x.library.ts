@@ -12,6 +12,10 @@ export const MAX_BASELINE_SAMPLES = 30;
 export const MAX_PENDING = 10;
 export const MAX_VOICE_SAMPLES = 200;
 
+// how hard Claude pushes when writing in a voice; 'voice' is the style guide as it is
+export const VOICE_TONES = ['voice', 'blunt', 'aggressive'] as const;
+export type VoiceTone = (typeof VOICE_TONES)[number];
+
 export interface XLikeSample {
   id: string;
   likes: number;

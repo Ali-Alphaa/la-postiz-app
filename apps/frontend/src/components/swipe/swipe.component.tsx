@@ -27,6 +27,7 @@ import {
   SwipePack,
 } from '@gitroom/frontend/components/swipe/swipe.pack';
 import { useSwipeInsights } from '@gitroom/frontend/components/growth/growth.tools.hooks';
+import { ToneChoice, ToneSelect } from '@gitroom/frontend/components/growth/tone.select';
 
 const inputClass =
   'w-full bg-newBgColorInner border border-newTableBorder rounded-[8px] px-[12px] py-[8px] outline-none text-textColor';
@@ -359,6 +360,7 @@ const SwipeRepurpose: FC<{ entry: SwipeEntry }> = ({ entry }) => {
   const [topic, setTopic] = useState('');
   // null until the user chooses: their first voice, or the tone of the source
   const [voice, setVoice] = useState<string | null>(null);
+  const [tone, setTone] = useState<ToneChoice>('');
   const [loading, setLoading] = useState(false);
   const [variants, setVariants] = useState<
     Array<{ technique: string; content: string }>
@@ -376,6 +378,7 @@ const SwipeRepurpose: FC<{ entry: SwipeEntry }> = ({ entry }) => {
           platform,
           ...(topic ? { topic } : {}),
           ...(voiceHandle ? { voiceHandle } : {}),
+          ...(tone ? { tone } : {}),
         }),
       });
       const result = await response.json();
@@ -396,7 +399,7 @@ const SwipeRepurpose: FC<{ entry: SwipeEntry }> = ({ entry }) => {
     } finally {
       setLoading(false);
     }
-  }, [picked, platform, topic, voiceHandle, entry, aiError, t]);
+  }, [picked, platform, topic, voiceHandle, tone, entry, aiError, t]);
 
   return (
     <div className="flex flex-col gap-[16px]">
@@ -453,6 +456,7 @@ const SwipeRepurpose: FC<{ entry: SwipeEntry }> = ({ entry }) => {
             </option>
           ))}
         </select>
+        <ToneSelect value={tone} onChange={setTone} />
         <input
           className={clsx(inputClass, 'flex-1 min-w-[200px]')}
           placeholder={t(

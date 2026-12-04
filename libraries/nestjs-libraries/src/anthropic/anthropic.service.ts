@@ -2,7 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod/v4';
-import { normalizeVariations } from '@gitroom/helpers/utils/x.library';
+import {
+  normalizeVariations,
+  VoiceTone,
+} from '@gitroom/helpers/utils/x.library';
 import {
   X_FORMATS,
   X_HOOK_TYPES,
@@ -298,6 +301,22 @@ const CAMPAIGN_PROFILES: Record<
   },
 };
 
+// what each tone adds to the style guide; it wins over the guide's own Tone
+const TONE_RULES: Record<VoiceTone, string> = {
+  voice: '',
+  blunt: `Tone for this writing: blunt. This overrides the Tone section of the style guide; keep its vocabulary, structure, emoji and length.
+- Lead with the point. No warm-up, no "here's the thing", no throat clearing.
+- Short, plain sentences. Cut filler and qualifiers.
+- No hedging (maybe, perhaps, I think, might, arguably) and no softeners or apologies.
+- State it as fact when it is fact; keep it accurate and respectful.`,
+  aggressive: `Tone for this writing: blunt and aggressive. This overrides the Tone section of the style guide; keep its vocabulary, structure, emoji and length.
+- Confrontational tough love: talk straight to the reader and call out their excuses, bad habits and the bad advice they follow.
+- Short, punchy sentences and strong verbs. No hedging, no softening, no apologies.
+- Mild swearing (damn, hell, crap) is allowed where it adds punch, at most once in a post. Never stronger swearing, slurs, insults or name calling.
+- Go after ideas, habits and bad advice, never a named person, account, group or competitor.
+- No threats, no humiliation, no fear of losing money used as pressure, no promises of profit or results. Every compliance rule above still applies.`,
+};
+
 export interface CampaignBrief {
   name: string;
   goal?: string;
@@ -448,6 +467,15 @@ Return exactly one entry per post, with the id it was given.`,
     }
 
     return { status: 'ok', data: result.data.tweets };
+  }
+
+  // the style guide in a tone; only the tone rules when there is no guide
+  toneGuide(styleGuide: string | undefined, tone: VoiceTone) {
+    const rules = TONE_RULES[tone];
+    if (!rules) {
+      return styleGuide?.trim() || undefined;
+    }
+    return [styleGuide?.trim(), rules].filter(Boolean).join('\n\n');
   }
 
   // One post for every slot of the campaign, up to 60 slots per call

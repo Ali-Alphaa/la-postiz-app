@@ -13,6 +13,7 @@ import { useAiError } from '@gitroom/frontend/components/growth/x.inspiration';
 import { ComplianceNote } from '@gitroom/frontend/components/swipe/swipe.pack';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { LeadLinkPicker } from '@gitroom/frontend/components/lead-links/lead.links.component';
+import { ToneChoice, ToneSelect } from '@gitroom/frontend/components/growth/tone.select';
 
 const inputClass =
   'w-full bg-newBgColorInner border border-newTableBorder rounded-[8px] px-[12px] py-[8px] outline-none text-textColor';
@@ -253,11 +254,13 @@ const InboxCard: FC<{ item: InboxItem; reload: () => void }> = ({
     });
   }, [item]);
 
+  const [tone, setTone] = useState<ToneChoice>('');
   const draft = useCallback(async () => {
     setDrafting(true);
     try {
       const response = await fetch(`/inbox/${item.id}/draft`, {
         method: 'POST',
+        body: JSON.stringify(tone ? { tone } : {}),
       });
       const result = await response.json();
       const error = response.ok ? aiError(result) : result?.message;
@@ -269,7 +272,7 @@ const InboxCard: FC<{ item: InboxItem; reload: () => void }> = ({
     } finally {
       setDrafting(false);
     }
-  }, [item, aiError]);
+  }, [item, tone, aiError]);
 
   const send = useCallback(async () => {
     setSending(true);
@@ -356,6 +359,7 @@ const InboxCard: FC<{ item: InboxItem; reload: () => void }> = ({
             >
               {t('inbox_draft', 'Draft with Claude')}
             </Button>
+            <ToneSelect value={tone} onChange={setTone} />
             <Button secondary={true} onClick={leadLink}>
               {t('lead_links', 'Lead Links')}
             </Button>

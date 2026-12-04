@@ -36,6 +36,7 @@ import { textToHtml } from '@gitroom/frontend/components/growth/ab.tests';
 import { XCollect } from '@gitroom/frontend/components/growth/x.collect';
 import { XNativeScheduler } from '@gitroom/frontend/components/growth/x.native';
 import { mutate as mutateSwr } from 'swr';
+import { ToneChoice, ToneSelect } from '@gitroom/frontend/components/growth/tone.select';
 
 const X_MAX_CHARACTERS = 280;
 const MAX_REPURPOSE = 10;
@@ -764,6 +765,7 @@ export const XInspiration: FC = () => {
   const [format, setFormat] = useState<'single' | 'thread'>('single');
   const [useMyVoice, setUseMyVoice] = useState(false);
   const [voiceHandle, setVoiceHandle] = useState('');
+  const [tone, setTone] = useState<ToneChoice>('');
   const [busy, setBusy] = useState('');
   const [drafts, setDrafts] = useState<{
     title: string;
@@ -837,6 +839,7 @@ export const XInspiration: FC = () => {
         body: JSON.stringify({
           format,
           ...(voiceHandle ? { voiceHandle } : {}),
+          ...(tone ? { tone } : {}),
         }),
       });
       setBusy('');
@@ -858,7 +861,7 @@ export const XInspiration: FC = () => {
       });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [format, voiceHandle]
+    [format, voiceHandle, tone]
   );
 
   const repurpose = useCallback(async () => {
@@ -870,6 +873,7 @@ export const XInspiration: FC = () => {
         format,
         useMyVoice,
         ...(useMyVoice && voiceHandle ? { voiceHandle } : {}),
+        ...(tone ? { tone } : {}),
       }),
     });
     setBusy('');
@@ -887,7 +891,7 @@ export const XInspiration: FC = () => {
       drafts: result.variations,
       repurposeId: result.id,
     });
-  }, [selected, format, useMyVoice, voiceHandle]);
+  }, [selected, format, useMyVoice, voiceHandle, tone]);
 
   const hide = useCallback(
     (id: string) => async () => {
@@ -1152,6 +1156,7 @@ export const XInspiration: FC = () => {
           {t('use_my_voice', 'Use my voice instead of the source tone')}
         </label>
         <VoiceSelect value={voiceHandle} onChange={setVoiceHandle} />
+        <ToneSelect value={tone} onChange={setTone} />
         <Button
           onClick={repurpose}
           loading={busy === 'repurpose'}
@@ -1283,6 +1288,22 @@ export const XVoice: FC = () => {
       'warning'
     );
   }, []);
+
+  const saveTone = useCallback(
+    async (tone: ToneChoice) => {
+      const response = await fetch(`/growth/x/voices/${handle}/tone`, {
+        method: 'PUT',
+        body: JSON.stringify({ tone }),
+      });
+      if (!response.ok) {
+        return failed(response);
+      }
+      await mutate();
+      mutateList();
+      toaster.show(t('saved', 'Saved'), 'success');
+    },
+    [handle]
+  );
 
   const save = useCallback(async () => {
     setBusy('save');
@@ -1419,6 +1440,14 @@ export const XVoice: FC = () => {
                   data.generatedAt
                 ).format('DD/MM/YYYY HH:mm')}`
               : ''}
+          </div>
+          <div className="flex items-center gap-[8px] flex-wrap text-[14px]">
+            <span>{t('default_tone', 'Default tone for Claude')}</span>
+            <ToneSelect
+              value={(data?.tone || 'voice') as ToneChoice}
+              withDefault={false}
+              onChange={saveTone}
+            />
           </div>
           <Textarea
             label={t('style_guide', 'Style guide')}

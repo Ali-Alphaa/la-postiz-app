@@ -9,6 +9,8 @@ import {
   bestVoiceSamples,
   mergeVoiceSamples,
   normalizeVoiceHandle,
+  VOICE_TONES,
+  VoiceTone,
   XVoiceSample,
 } from '@gitroom/helpers/utils/x.library';
 
@@ -62,6 +64,7 @@ export class XVoiceService {
         : null,
       sampleCount: samples.length,
       hasGuide: !!voice?.styleGuide?.trim(),
+      tone: this.toneOf(voice),
       generatedAt: voice?.generatedAt || null,
       updatedAt: voice?.updatedAt || null,
     };
@@ -126,6 +129,36 @@ export class XVoiceService {
       this.channelOf(channels, handle)?.id || null
     );
     return { handle, styleGuide };
+  }
+
+  async updateTone(orgId: string, value: string, tone: VoiceTone) {
+    const handle = this.handleOrFail(value);
+    const channels = await this._xVoiceRepository.xIntegrations(orgId);
+    await this.migrate(orgId, channels);
+    await this._xVoiceRepository.saveTone(
+      orgId,
+      handle,
+      tone,
+      this.channelOf(channels, handle)?.id || null
+    );
+    return { handle, tone };
+  }
+
+  private toneOf(voice?: { tone?: string | null } | null): VoiceTone {
+    return VOICE_TONES.find((p) => p === voice?.tone) || 'voice';
+  }
+
+  // The guide to write with: the style guide in the tone the writer asked
+  // for, else in the default tone of the voice it comes from
+  withTone(
+    styleGuide: string | undefined,
+    voice: { tone?: string | null } | null | undefined,
+    asked?: VoiceTone
+  ) {
+    return this._anthropicService.toneGuide(
+      styleGuide,
+      asked || this.toneOf(voice)
+    );
   }
 
   async generate(orgId: string, value: string) {

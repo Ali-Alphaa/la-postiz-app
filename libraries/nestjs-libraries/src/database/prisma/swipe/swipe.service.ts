@@ -148,8 +148,14 @@ export class SwipeService {
         voiceHandle: body.voiceHandle,
       });
       styleGuide = voice
-        ? this._xVoiceService.styleGuideOrFail(voice)
+        ? this._xVoiceService.withTone(
+            this._xVoiceService.styleGuideOrFail(voice),
+            voice,
+            body.tone
+          )
         : undefined;
+    } else if (body.tone) {
+      styleGuide = this._xVoiceService.withTone(undefined, null, body.tone);
     }
 
     const result = await this._anthropicService.repurposeSwipeEntry(
@@ -268,8 +274,14 @@ export class SwipeService {
         voiceHandle: body.voiceHandle,
       });
       styleGuide = voice
-        ? this._xVoiceService.styleGuideOrFail(voice)
+        ? this._xVoiceService.withTone(
+            this._xVoiceService.styleGuideOrFail(voice),
+            voice,
+            body.tone
+          )
         : undefined;
+    } else if (body.tone) {
+      styleGuide = this._xVoiceService.withTone(undefined, null, body.tone);
     }
     return { text, styleGuide };
   }

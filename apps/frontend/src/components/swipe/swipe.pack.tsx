@@ -18,6 +18,7 @@ import {
   SwipeCarousel,
 } from '@gitroom/frontend/components/swipe/swipe.carousel';
 import { SwipeEntry } from '@gitroom/frontend/components/swipe/swipe.hooks';
+import { ToneChoice, ToneSelect } from '@gitroom/frontend/components/growth/tone.select';
 
 const inputClass =
   'w-full bg-newBgColorInner border border-newTableBorder rounded-[8px] px-[12px] py-[8px] outline-none text-textColor';
@@ -86,6 +87,7 @@ export const SwipePack: FC<{ entry?: SwipeEntry }> = ({ entry }) => {
   ).filter((p) => p.hasGuide);
   const [text, setText] = useState('');
   const [voice, setVoice] = useState<string | null>(null);
+  const [tone, setTone] = useState<ToneChoice>('');
   const [loading, setLoading] = useState(false);
   const [pack, setPack] = useState<Pack | null>(null);
   const voiceHandle = voice ?? withGuide[0]?.handle ?? '';
@@ -98,6 +100,7 @@ export const SwipePack: FC<{ entry?: SwipeEntry }> = ({ entry }) => {
         body: JSON.stringify({
           ...(entry ? { entryId: entry.id } : { text }),
           ...(voiceHandle ? { voiceHandle } : {}),
+          ...(tone ? { tone } : {}),
         }),
       });
       const result = await response.json();
@@ -110,7 +113,7 @@ export const SwipePack: FC<{ entry?: SwipeEntry }> = ({ entry }) => {
     } finally {
       setLoading(false);
     }
-  }, [entry, text, voiceHandle, aiError]);
+  }, [entry, text, voiceHandle, tone, aiError]);
 
   const carousel = useCallback(() => {
     if (pack) {
@@ -160,6 +163,7 @@ export const SwipePack: FC<{ entry?: SwipeEntry }> = ({ entry }) => {
             </option>
           ))}
         </select>
+        <ToneSelect value={tone} onChange={setTone} />
         <Button
           onClick={generate}
           loading={loading}
