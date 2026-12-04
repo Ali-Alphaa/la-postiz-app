@@ -9,6 +9,7 @@ const select = {
   integrationId: true,
   samples: true,
   styleGuide: true,
+  tone: true,
   generatedAt: true,
   updatedAt: true,
 };
@@ -107,6 +108,24 @@ export class XVoiceRepository {
     const values = {
       styleGuide,
       ...(generated ? { generatedAt: new Date() } : {}),
+      ...(integrationId ? { integrationId } : {}),
+    };
+    return this._xVoice.model.xVoice.upsert({
+      where: { organizationId_handle: { organizationId: orgId, handle } },
+      update: values,
+      create: { organizationId: orgId, handle, ...values },
+      select: { id: true },
+    });
+  }
+
+  saveTone(
+    orgId: string,
+    handle: string,
+    tone: string,
+    integrationId: string | null
+  ) {
+    const values = {
+      tone,
       ...(integrationId ? { integrationId } : {}),
     };
     return this._xVoice.model.xVoice.upsert({

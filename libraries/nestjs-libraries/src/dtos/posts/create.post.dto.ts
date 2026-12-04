@@ -16,6 +16,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { VOICE_TONES, VoiceTone } from '@gitroom/helpers/utils/x.library';
 import { Transform, Type } from 'class-transformer';
 import { MediaDto } from '@gitroom/nestjs-libraries/dtos/media/media.dto';
 import {
@@ -144,6 +145,11 @@ export class SeriesVariationsDto {
   @Min(50)
   @Max(5000)
   maxLength?: number;
+
+  // the tone to write in; default: the tone saved on the voice
+  @IsOptional()
+  @IsIn(VOICE_TONES)
+  tone?: VoiceTone;
 }
 
 export class CreatePostDto {

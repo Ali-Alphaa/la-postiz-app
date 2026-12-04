@@ -406,7 +406,11 @@ export class CampaignsService {
       notes: body.notes,
       magnetTitle: magnet.title,
       magnetDescription: magnet.description || undefined,
-      voice: voice?.styleGuide || undefined,
+      voice: this._xVoiceService.withTone(
+        voice?.styleGuide || undefined,
+        voice,
+        body.voiceTone
+      ),
       profile,
     };
     // About half of the X posts close on a question: statement, pure question,

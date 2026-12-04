@@ -22,6 +22,7 @@ import {
   InboxQueryDto,
   InboxReplyDto,
   InboxStatusDto,
+  InboxDraftDto,
 } from '@gitroom/nestjs-libraries/dtos/inbox/inbox.dto';
 
 @ApiTags('Inbox')
@@ -79,8 +80,12 @@ export class InboxController {
 
   @Post('/:id/draft')
   @CheckPolicies([AuthorizationActions.Create, Sections.AI])
-  draftReply(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
-    return this._inboxService.draftReply(org.id, id);
+  draftReply(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: InboxDraftDto
+  ) {
+    return this._inboxService.draftReply(org.id, id, body?.tone);
   }
 
   @Post('/:id/reply')

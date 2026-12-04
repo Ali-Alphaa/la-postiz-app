@@ -18,6 +18,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { VOICE_TONES, VoiceTone } from '@gitroom/helpers/utils/x.library';
 
 export const X_MEDIA_TYPES = ['photo', 'video', 'none'] as const;
 export const X_HOOK_TYPES = [
@@ -178,6 +179,11 @@ export class XVoiceDto {
   styleGuide: string;
 }
 
+export class XVoiceToneDto {
+  @IsIn(VOICE_TONES)
+  tone: VoiceTone;
+}
+
 export class XRewriteDto {
   @IsIn(['single', 'thread'])
   format: 'single' | 'thread';
@@ -192,6 +198,11 @@ export class XRewriteDto {
   @IsOptional()
   @IsString()
   integrationId?: string;
+
+  // the tone to write in; default: the tone saved on the voice
+  @IsOptional()
+  @IsIn(VOICE_TONES)
+  tone?: VoiceTone;
 }
 
 // a tweet added from the Postiz page by its link
@@ -233,6 +244,11 @@ export class XRepurposeDto {
   @IsOptional()
   @IsString()
   integrationId?: string;
+
+  // the tone to write in; default: the tone saved on the voice
+  @IsOptional()
+  @IsIn(VOICE_TONES)
+  tone?: VoiceTone;
 }
 
 export class XRepurposePostDto {

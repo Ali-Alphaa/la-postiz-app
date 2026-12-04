@@ -15,6 +15,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { VOICE_TONES, VoiceTone } from '@gitroom/helpers/utils/x.library';
 import { Type } from 'class-transformer';
 import { SwipeStatus } from '@prisma/client';
 
@@ -184,6 +185,11 @@ export class SwipeRepurposeDto {
   @IsString()
   @MaxLength(30)
   voiceHandle?: string;
+
+  // the tone to write in; default: the tone saved on the voice
+  @IsOptional()
+  @IsIn(VOICE_TONES)
+  tone?: VoiceTone;
 }
 
 export class SwipeFindDto {
@@ -233,4 +239,9 @@ export class SwipeSourceDto {
   @Min(3)
   @Max(12)
   slides?: number;
+
+  // the tone to write in; default: the tone saved on the voice
+  @IsOptional()
+  @IsIn(VOICE_TONES)
+  tone?: VoiceTone;
 }

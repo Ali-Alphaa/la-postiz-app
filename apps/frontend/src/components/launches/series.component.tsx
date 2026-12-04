@@ -5,6 +5,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { Button } from '@gitroom/react/form/button';
+import { ToneChoice, ToneSelect } from '@gitroom/frontend/components/growth/tone.select';
 
 // A post that goes out every N minutes or hours during one day. The sends and
 // their texts are approved here, nothing is scheduled until the post is added.
@@ -175,6 +176,7 @@ export const SeriesEditor: FC<{
   }, [start, tz, intervalMinutes, stopAt, maxSends]);
 
   const slotText = (i: number) => texts[i] ?? baseText;
+  const [tone, setTone] = useState<ToneChoice>('');
 
   const generate = async (count: number, integration?: string) => {
     const response = await fetch('/posts/series/variations', {
@@ -184,6 +186,7 @@ export const SeriesEditor: FC<{
         count,
         maxLength,
         ...(integration ? { integrationId: integration } : {}),
+        ...(tone ? { tone } : {}),
       }),
     });
     if (!response.ok) {
@@ -304,7 +307,8 @@ export const SeriesEditor: FC<{
         </div>
       )}
 
-      <div className="flex items-center gap-[10px]">
+      <div className="flex items-center gap-[10px] flex-wrap">
+        <ToneSelect value={tone} onChange={setTone} className={field} />
         <Button
           type="button"
           loading={busy === 'all'}

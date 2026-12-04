@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import dayjs from 'dayjs';
+import { VoiceTone } from '@gitroom/helpers/utils/x.library';
 import { Integration } from '@prisma/client';
 import { InboxRepository } from '@gitroom/nestjs-libraries/database/prisma/inbox/inbox.repository';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
@@ -280,7 +281,7 @@ export class InboxService {
     return { created, errors };
   }
 
-  async draftReply(orgId: string, id: string) {
+  async draftReply(orgId: string, id: string, tone?: VoiceTone) {
     if (!this._anthropicService.isAvailable()) {
       return { available: false, draft: null, error: null as string | null };
     }
@@ -299,7 +300,11 @@ export class InboxService {
       item.text,
       item.kind,
       {
-        styleGuide: voice?.styleGuide || undefined,
+        styleGuide: this._xVoiceService.withTone(
+          voice?.styleGuide || undefined,
+          voice,
+          tone
+        ),
         post: post ? stripPostHtml(post.content) : undefined,
       }
     );

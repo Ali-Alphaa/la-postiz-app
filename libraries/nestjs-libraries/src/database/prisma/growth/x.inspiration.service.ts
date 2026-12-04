@@ -28,6 +28,7 @@ import {
   oembedHtmlToTweet,
   parseTweetUrl,
   XLikeSample,
+  VoiceTone,
 } from '@gitroom/helpers/utils/x.library';
 
 dayjs.extend(utc);
@@ -336,6 +337,7 @@ export class XInspirationService {
       format: 'single' | 'thread';
       voiceHandle?: string;
       integrationId?: string;
+      tone?: VoiceTone;
     }
   ) {
     if (!this._anthropicService.isAvailable()) {
@@ -351,7 +353,11 @@ export class XInspirationService {
     const voice = await this._xVoiceService.resolve(orgId, body);
     const result = await this._anthropicService.rewriteInVoice(
       tweet.text,
-      voice ? this._xVoiceService.styleGuideOrFail(voice) : '',
+      this._xVoiceService.withTone(
+        voice ? this._xVoiceService.styleGuideOrFail(voice) : '',
+        voice,
+        body.tone
+      ) || '',
       { format: body.format }
     );
     if (result.status !== 'ok') {
@@ -511,7 +517,14 @@ export class XInspirationService {
           'Write or generate your style guide in "X: My voice" first'
         );
       }
-      styleGuide = this._xVoiceService.styleGuideOrFail(voice);
+      styleGuide = this._xVoiceService.withTone(
+        this._xVoiceService.styleGuideOrFail(voice),
+        voice,
+        body.tone
+      );
+    } else if (body.tone) {
+      // the tone of the source, pushed as hard as asked
+      styleGuide = this._xVoiceService.withTone(undefined, null, body.tone);
     }
 
     const result = await this._anthropicService.repurposeTweets(

@@ -13,6 +13,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { VOICE_TONES, VoiceTone } from '@gitroom/helpers/utils/x.library';
 
 export const CAMPAIGN_PLAYBOOKS = ['lead_magnet_7', 'lead_magnet_14'];
 
@@ -65,6 +66,11 @@ export class CampaignDto {
   @IsString()
   @MaxLength(300)
   tone?: string;
+
+  // how hard the saved voice pushes; default: the tone saved on the voice
+  @IsOptional()
+  @IsIn(VOICE_TONES)
+  voiceTone?: VoiceTone;
 
   @IsOptional()
   @IsString()

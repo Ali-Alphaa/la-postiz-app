@@ -56,6 +56,7 @@ import {
   XRewriteDto,
   XSaveUrlDto,
   XVoiceDto,
+  XVoiceToneDto,
 } from '@gitroom/nestjs-libraries/dtos/growth/x.inspiration.dto';
 
 @ApiTags('Growth')
@@ -353,6 +354,15 @@ export class GrowthController {
     @Body() body: XVoiceDto
   ) {
     return this._xVoiceService.update(org.id, handle, body.styleGuide);
+  }
+
+  @Put('/x/voices/:handle/tone')
+  updateXVoiceTone(
+    @GetOrgFromRequest() org: Organization,
+    @Param('handle') handle: string,
+    @Body() body: XVoiceToneDto
+  ) {
+    return this._xVoiceService.updateTone(org.id, handle, body.tone);
   }
 
   @Post('/x/voices/:handle/generate')

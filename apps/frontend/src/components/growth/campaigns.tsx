@@ -23,6 +23,7 @@ import {
   useGrowthIntegrations,
 } from '@gitroom/frontend/components/growth/growth.hooks';
 import { LABELS } from '@gitroom/frontend/components/growth/mix';
+import { ToneChoice, ToneSelect } from '@gitroom/frontend/components/growth/tone.select';
 
 const TIMEZONE = 'Europe/London';
 const STATUS_STYLE: Record<string, string> = {
@@ -81,6 +82,7 @@ const CampaignForm: FC<{ onCreated: (id: string) => void }> = ({
     playbook: 'lead_magnet_7',
     profile: 'trading',
     tone: '',
+    voiceTone: '',
     notes: '',
   });
   const [channels, setChannels] = useState<string[]>([]);
@@ -106,6 +108,7 @@ const CampaignForm: FC<{ onCreated: (id: string) => void }> = ({
         profile: values.profile,
         integrationIds: channels,
         tone: values.tone || undefined,
+        voiceTone: values.voiceTone || undefined,
         notes: values.notes || undefined,
       }),
     });
@@ -245,6 +248,10 @@ const CampaignForm: FC<{ onCreated: (id: string) => void }> = ({
         disableForm={true}
         value={values.tone}
         onChange={(e) => set('tone', e.target.value)}
+      />
+      <ToneSelect
+        value={values.voiceTone as ToneChoice}
+        onChange={(tone) => set('voiceTone', tone)}
       />
       <Textarea
         label={t('campaign_notes', 'Anything Claude should know (optional)')}
