@@ -8,6 +8,7 @@ import {
   IsIn,
   IsInt,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   Max,
@@ -100,6 +101,28 @@ class Tags {
   label: string;
 }
 
+// what one channel posts instead of the text of a send, like its picture
+class SeriesSlotChannel {
+  @IsDefined()
+  @IsString()
+  integration: string;
+
+  @IsDefined()
+  @IsString()
+  @Transform(({ value }) => sanitizePostContent(value))
+  content: string;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => MediaDto)
+  image: MediaDto[];
+
+  // kept in the settings of the post, to redraw the picture later
+  @IsOptional()
+  @IsObject()
+  imagePost?: Record<string, unknown>;
+}
+
 // one send of a same-day repeat, with the text that was approved for it
 class SeriesSlot {
   @IsDefined()
@@ -109,6 +132,12 @@ class SeriesSlot {
   @IsDefined()
   @IsString()
   content: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SeriesSlotChannel)
+  channels?: SeriesSlotChannel[];
 }
 
 // a post that goes out every N minutes or hours during one day: every slot

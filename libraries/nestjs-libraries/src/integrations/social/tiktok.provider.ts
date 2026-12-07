@@ -34,6 +34,7 @@ import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorato
 )
 export class TiktokProvider extends SocialAbstract implements SocialProvider {
   identifier = 'tiktok';
+  postImage = { clickableLinks: false };
   name = 'Tiktok';
   isBetweenSteps = false;
   convertToJPEG = true;

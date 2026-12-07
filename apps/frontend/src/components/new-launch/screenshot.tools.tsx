@@ -170,7 +170,19 @@ const POST_IMAGE_AVATAR = 96;
 const POST_IMAGE_THEMES = {
   dark: { background: '#14141c', text: '#ffffff', muted: '#8b8f98' },
   light: { background: '#ffffff', text: '#0f1419', muted: '#536471' },
+  black: { background: '#000000', text: '#e7e9ea', muted: '#71767b' },
 };
+// the shape of the slides of "post as image", the tallest a feed shows
+export const SLIDE_SIZE = { width: POST_IMAGE_WIDTH, height: 1350 };
+const SLIDE_TEXT_SIZES = [44, 38];
+
+const postFamily = () => getComputedStyle(document.body).fontFamily;
+
+const loadFonts = (family: string) =>
+  Promise.all([
+    document.fonts.load(`700 38px ${family}`),
+    document.fonts.load(`400 38px ${family}`),
+  ]).catch(() => null);
 
 const wrapText = (
   context: CanvasRenderingContext2D,
@@ -219,18 +231,60 @@ const loadPicture = (src: string) =>
     image.src = src;
   });
 
-const drawPost = async (
+// whether a text fits on one slide without getting too small to read
+export const slideMeasure = async () => {
+  const family = postFamily();
+  await loadFonts(family);
+  const context = document.createElement('canvas').getContext('2d')!;
+  const size = SLIDE_TEXT_SIZES[SLIDE_TEXT_SIZES.length - 1];
+  context.font = `400 ${size}px ${family}`;
+
+  return (text: string) =>
+    POST_IMAGE_AVATAR +
+      44 +
+      wrapText(context, text, POST_IMAGE_WIDTH - POST_IMAGE_PADDING * 2)
+        .length *
+        Math.round(size * 1.4) +
+      POST_IMAGE_PADDING * 2 <=
+    SLIDE_SIZE.height;
+};
+
+// the blue tick of a verified account, centred on x, y
+const drawTick = (
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number
+) => {
+  context.fillStyle = '#1d9bf0';
+  context.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const angle = (Math.PI * i) / 8;
+    const radius = i % 2 ? 15 : 18;
+    context.lineTo(
+      x + radius * Math.cos(angle),
+      y + radius * Math.sin(angle)
+    );
+  }
+  context.fill();
+  context.strokeStyle = '#ffffff';
+  context.lineWidth = 4;
+  context.beginPath();
+  context.moveTo(x - 7, y);
+  context.lineTo(x - 2, y + 5);
+  context.lineTo(x + 8, y - 6);
+  context.stroke();
+};
+
+export const drawPost = async (
   canvas: HTMLCanvasElement,
   text: string,
-  channel: { name: string; display: string; picture: string },
-  theme: keyof typeof POST_IMAGE_THEMES
+  channel: { name: string; display?: string; picture: string },
+  theme: keyof typeof POST_IMAGE_THEMES,
+  slide?: { verified: boolean }
 ) => {
   const colors = POST_IMAGE_THEMES[theme];
-  const family = getComputedStyle(document.body).fontFamily;
-  await Promise.all([
-    document.fonts.load(`700 38px ${family}`),
-    document.fonts.load(`400 38px ${family}`),
-  ]).catch(() => null);
+  const family = postFamily();
+  await loadFonts(family);
   const picture = await loadPicture(channel.picture);
 
   const context = canvas.getContext('2d')!;
@@ -243,19 +297,21 @@ const drawPost = async (
     return { size, lines, lineHeight, content };
   };
   // the longer the post, the smaller the text, to keep it a postable shape
-  const sizes = [44, 38, 32];
+  const sizes = slide ? SLIDE_TEXT_SIZES : [44, 38, 32];
   const layout =
     sizes
       .map(measure)
       .find((p) => p.content + POST_IMAGE_PADDING * 2 <= POST_IMAGE_MAX_HEIGHT) ||
-    measure(28);
+    measure(slide ? SLIDE_TEXT_SIZES[SLIDE_TEXT_SIZES.length - 1] : 28);
 
   // changing the size also resets the canvas
   canvas.width = POST_IMAGE_WIDTH;
-  canvas.height = Math.max(
-    POST_IMAGE_MIN_HEIGHT,
-    layout.content + POST_IMAGE_PADDING * 2
-  );
+  canvas.height = slide
+    ? SLIDE_SIZE.height
+    : Math.max(
+        POST_IMAGE_MIN_HEIGHT,
+        layout.content + POST_IMAGE_PADDING * 2
+      );
   context.fillStyle = colors.background;
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.textBaseline = 'alphabetic';
@@ -308,10 +364,21 @@ const drawPost = async (
     nameLeft,
     top + (channel.display ? 42 : radius + 13)
   );
+  if (slide?.verified) {
+    drawTick(
+      context,
+      nameLeft + context.measureText(channel.name).width + 28,
+      top + (channel.display ? 29 : radius)
+    );
+  }
   if (channel.display) {
     context.fillStyle = colors.muted;
     context.font = `400 30px ${family}`;
-    context.fillText(channel.display, nameLeft, top + 84);
+    context.fillText(
+      slide ? `@${channel.display.replace(/^@/, '')}` : channel.display,
+      nameLeft,
+      top + 84
+    );
   }
 
   context.fillStyle = colors.text;

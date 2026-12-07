@@ -27,6 +27,7 @@ export class InstagramStandaloneProvider
   implements SocialProvider
 {
   identifier = 'instagram-standalone';
+  postImage = { clickableLinks: false };
   name = 'Instagram\n(Standalone)';
   isBetweenSteps = false;
   refreshCron = true;
