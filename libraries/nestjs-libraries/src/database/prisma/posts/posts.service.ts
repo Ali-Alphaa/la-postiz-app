@@ -1284,21 +1284,35 @@ export class PostsService {
       throw new BadRequestException('A send is already in the past');
     }
 
-    const withText = (post: CreatePostDto['posts'][number], content: string) => ({
-      ...post,
-      value: post.value.map((value, i) => ({
-        ...value,
-        id: undefined,
-        ...(i === 0 ? { content } : {}),
-      })),
-    });
+    // a channel with its own version of a send (a picture of the text) posts
+    // only that, the rest post the text with its comments
+    const forSlot = (
+      post: CreatePostDto['posts'][number],
+      slot: (typeof slots)[number]
+    ) => {
+      const own = slot.channels?.find(
+        (p) => p.integration === post.integration.id
+      );
+      return {
+        ...post,
+        ...(own?.imagePost
+          ? { settings: { ...post.settings, imagePost: own.imagePost } }
+          : {}),
+        value: (own ? post.value.slice(0, 1) : post.value).map((value, i) => ({
+          ...value,
+          id: undefined,
+          ...(i === 0 ? { content: own ? own.content : slot.content } : {}),
+          ...(own ? { image: own.image } : {}),
+        })),
+      };
+    };
 
     // each approved text has to fit its channel, the same checks as one post
     if (body.type !== 'draft') {
       for (const slot of slots) {
         const checks = await this.validatePosts(
           orgId,
-          body.posts.map((post) => withText(post, slot.content))
+          body.posts.map((post) => forSlot(post, slot))
         );
         const bad = checks.find((c) => c.tooLong || c.errors !== true);
         if (bad) {
@@ -1323,7 +1337,7 @@ export class PostsService {
             inter: undefined,
             repeatTimes: undefined,
             date: slot.date,
-            posts: [{ ...withText(post, slot.content), date: slot.date }],
+            posts: [{ ...forSlot(post, slot), date: slot.date }],
           },
           creationMethod,
           keepGroup,

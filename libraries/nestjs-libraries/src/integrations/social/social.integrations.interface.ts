@@ -231,6 +231,13 @@ export interface SocialProvider
   refreshWait?: boolean;
   convertToJPEG?: boolean;
   stripLinks?: () => boolean;
+  // how "post as image" treats the channel. By default it gets the picture,
+  // its caption links can be clicked and it takes up to 10 slides
+  postImage?: {
+    keepsText?: boolean;
+    clickableLinks?: boolean;
+    maxSlides?: number;
+  };
   refreshCron?: boolean;
   refreshErrorMessage?(err: any): string | undefined;
   dto?: any;

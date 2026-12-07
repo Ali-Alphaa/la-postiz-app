@@ -126,6 +126,7 @@ export class IntegrationsController {
             disabled: p.disabled,
             editor: findIntegration.editor,
             stripLinks: !!findIntegration?.stripLinks?.(),
+            postImage: findIntegration?.postImage || {},
             picture: p.picture || '/no-picture.jpg',
             identifier: p.providerIdentifier,
             inBetweenSteps: p.inBetweenSteps,

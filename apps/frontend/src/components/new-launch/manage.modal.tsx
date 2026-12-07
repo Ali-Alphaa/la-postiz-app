@@ -33,6 +33,11 @@ import {
   RepeatTimes,
 } from '@gitroom/frontend/components/launches/repeat.component';
 import { SeriesEditor } from '@gitroom/frontend/components/launches/series.component';
+import {
+  PostAsImage,
+  useApplyPostImage,
+  usePostImageOptions,
+} from '@gitroom/frontend/components/new-launch/post.as.image';
 import { TagsComponent } from '@gitroom/frontend/components/launches/tags.component';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
@@ -384,6 +389,9 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     return;
   }, [existingData, mutate, modal, current, integrations]);
 
+  const [postImage, setPostImage] = usePostImageOptions();
+  const applyPostImage = useApplyPostImage(postImage);
+
   const schedule = useCallback(
     (type: 'draft' | 'now' | 'schedule' | 'update') => async () => {
       let republish = false;
@@ -656,6 +664,24 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         })),
       }));
 
+      // the checks below run on what each channel will really post
+      const slots = series?.slots.map((slot) => ({ ...slot }));
+      let drawnText: string[] = [];
+      if (!dummy && !addEditSets) {
+        try {
+          drawnText = await applyPostImage({
+            posts,
+            slots,
+            selected: selectedIntegrations.map((p) => p.integration),
+            existing: !!existingData.integration,
+          });
+        } catch (err) {
+          toaster.show((err as Error).message, 'warning');
+          setLoading(false);
+          return;
+        }
+      }
+
       if (!dummy) {
         const validResponse = await fetch('/posts/valid', {
           method: 'POST',
@@ -750,9 +776,10 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       // a reminder before anything is scheduled, the user decides
       if (type !== 'draft') {
         const flags = checkTradingCompliance(
-          posts
-            .flatMap((p: any) => p.value.map((v: any) => v.content))
-            .join('\n')
+          [
+            ...posts.flatMap((p: any) => p.value.map((v: any) => v.content)),
+            ...drawnText,
+          ].join('\n')
         );
         if (
           flags.length &&
@@ -778,7 +805,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           await fetch('/posts/should-shortlink', {
             method: 'POST',
             body: JSON.stringify({
-              messages: allValues
+              messages: posts
+                .map((p: any) => ({ id: p.integration.id, values: p.value }))
                 // platforms that remove links won't keep shortlinks either
                 .filter(
                   (p: any) => !integrationById(p.id)?.integration?.stripLinks
@@ -816,7 +844,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           ? {
               series: {
                 intervalMinutes: series.intervalMinutes,
-                slots: series.slots,
+                slots,
               },
             }
           : {}),
@@ -919,6 +947,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       addEditSets,
       dummy,
       shortlinkPreferenceData,
+      applyPostImage,
     ]
   );
 
@@ -1204,6 +1233,17 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                 scrollClasses="!pe-[20px]"
                 className="absolute mobile:static top-0 p-[20px] pe-[8px] mobile:p-[16px] left-0 w-full h-full mobile:h-auto overflow-x-hidden overflow-y-scroll mobile:overflow-y-visible scrollbar scrollbar-thumb-newColColor scrollbar-track-newBgColorInner"
               >
+                {!dummy && !addEditSets && (
+                  <PostAsImage
+                    options={postImage}
+                    onChange={setPostImage}
+                    existing={!!existingData.integration}
+                    saved={
+                      existingPosts.find((p) => p.settings?.imagePost)?.settings
+                        ?.imagePost
+                    }
+                  />
+                )}
                 <ShowAllProviders ref={ref} />
               </Scrollable>
             </div>

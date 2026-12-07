@@ -105,6 +105,11 @@ export interface Integrations {
   inBetweenSteps: boolean;
   editor: 'none' | 'normal' | 'markdown' | 'html';
   stripLinks?: boolean;
+  postImage?: {
+    keepsText?: boolean;
+    clickableLinks?: boolean;
+    maxSlides?: number;
+  };
   display: string;
   identifier: string;
   type: string;

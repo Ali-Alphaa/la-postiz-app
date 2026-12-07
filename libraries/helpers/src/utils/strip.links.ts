@@ -23,6 +23,15 @@ export function hasLinks(text?: string | null): boolean {
   return !!(text || '').match(urlRegex());
 }
 
+export function findLinks(text?: string | null): string[] {
+  return (
+    (text || '')
+      .match(urlRegex())
+      // a full stop after a link ends the sentence
+      ?.map((link) => link.replace(/[.,!?;:]+$/, '')) || []
+  );
+}
+
 export function stripLinks(text?: string | null): string {
   return (text || '')
     .replace(urlRegex(), '')
