@@ -510,7 +510,8 @@ export class XProvider extends SocialAbstract implements SocialProvider {
       name,
       refreshToken: '',
       expiresIn: 999999999,
-      picture: profile_image_url || '',
+      // X sends a 48px thumbnail by default, the same picture comes in 400px
+      picture: (profile_image_url || '').replace('_normal.', '_400x400.'),
       username,
       additionalSettings: [
         {
