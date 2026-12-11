@@ -163,6 +163,8 @@ const ScreenshotCrop: FC<{
 };
 
 const POST_IMAGE_WIDTH = 1080;
+// drawn at twice the size, so the text stays sharp when a channel scales it
+const POST_IMAGE_SCALE = 2;
 const POST_IMAGE_PADDING = 80;
 const POST_IMAGE_MIN_HEIGHT = 608;
 const POST_IMAGE_MAX_HEIGHT = 1350;
@@ -305,18 +307,22 @@ export const drawPost = async (
     measure(slide ? SLIDE_TEXT_SIZES[SLIDE_TEXT_SIZES.length - 1] : 28);
 
   // changing the size also resets the canvas
-  canvas.width = POST_IMAGE_WIDTH;
-  canvas.height = slide
+  const height = slide
     ? SLIDE_SIZE.height
     : Math.max(
         POST_IMAGE_MIN_HEIGHT,
         layout.content + POST_IMAGE_PADDING * 2
       );
+  canvas.width = POST_IMAGE_WIDTH * POST_IMAGE_SCALE;
+  canvas.height = height * POST_IMAGE_SCALE;
+  context.scale(POST_IMAGE_SCALE, POST_IMAGE_SCALE);
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = 'high';
   context.fillStyle = colors.background;
-  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillRect(0, 0, POST_IMAGE_WIDTH, height);
   context.textBaseline = 'alphabetic';
 
-  const top = (canvas.height - layout.content) / 2;
+  const top = (height - layout.content) / 2;
   const radius = POST_IMAGE_AVATAR / 2;
   context.save();
   context.beginPath();
