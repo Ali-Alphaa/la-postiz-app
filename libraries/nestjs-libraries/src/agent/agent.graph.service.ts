@@ -16,6 +16,7 @@ import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/me
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { GeneratorDto } from '@gitroom/nestjs-libraries/dtos/generator/generator.dto';
 import { generationError } from '@gitroom/nestjs-libraries/openai/generation.error';
+import { HOOK_CRAFT } from '@gitroom/nestjs-libraries/anthropic/anthropic.service';
 
 const tools = !process.env.TAVILY_API_KEY
   ? []
@@ -227,6 +228,8 @@ export class AgentGraphService {
         - Make sure you add "\n" between the lines
         - Don't take the hook from "request of the user"
 
+        {hookRules}
+
         <!-- BEGIN request of the user -->
         {request}
         <!-- END request of the user -->
@@ -246,6 +249,7 @@ export class AgentGraphService {
         request: state.messages[0].content,
         hooks: state.popularPosts!.map((p) => p.hook).join('\n'),
         text: state.fresearch,
+        hookRules: HOOK_CRAFT,
       });
 
     return {

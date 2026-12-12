@@ -41,7 +41,7 @@ const AI_TELLS = `Sound like a person, not a template:
 // How the opening of a post or video is built, from Kallaway's hook master
 // class: three step hook, contrast, six formats, visual first and the four
 // common mistakes. Proof, time and prediction are limited on purpose.
-const HOOK_CRAFT = `Hook rules (apply them silently):
+export const HOOK_CRAFT = `Hook rules (apply them silently):
 - A hook can take two or three short lines: the topic, so the right reader knows at once it is for them, then an interruption opening with "But" or "Yet", then a turn they did not expect. The rest of the post delivers on the turn. One line is enough when it already does this.
 - Curiosity comes from contrast: what the reader believes or does now against what you suggest. Usually state only your side, when the other is obvious. When you state both, make both concrete. The "It's not X, it's Y" reveal stays banned.
 - Make clear who it is about and what they do differently, never a promised result.
@@ -703,7 +703,8 @@ Rules:
 - Each version is at most ${maxLength} characters.
 - Never promise or imply profit, income, a win rate or a result.
 - No version should open with the same words as another.
-${AI_TELLS}`,
+${AI_TELLS}
+${HOOK_CRAFT}`,
       `<post>
 ${text}
 </post>`,
