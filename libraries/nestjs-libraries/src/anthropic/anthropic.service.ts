@@ -38,6 +38,19 @@ const AI_TELLS = `Sound like a person, not a template:
 - At most one fragment and one list of three per post (a list layout may be longer), and vary the sentence length.
 - Do not give most posts the same shape. Mixing in a plain two-line statement is fine, but not as the default: use full sentences, a short story, a question or a numbered rule as well.`;
 
+// How the opening of a post or video is built, from Kallaway's hook master
+// class: three step hook, contrast, six formats, visual first and the four
+// common mistakes. Proof, time and prediction are limited on purpose.
+const HOOK_CRAFT = `Hook rules (apply them silently):
+- A hook can take two or three short lines: the topic, so the right reader knows at once it is for them, then an interruption opening with "But" or "Yet", then a turn they did not expect. The rest of the post delivers on the turn. One line is enough when it already does this.
+- Curiosity comes from contrast: what the reader believes or does now against what you suggest. Usually state only your side, when the other is obvious. When you state both, make both concrete. The "It's not X, it's Y" reveal stays banned.
+- Make clear who it is about and what they do differently, never a promised result.
+- Hook formats: teacher (a lesson or method) and contrarian (a common belief you disagree with, said directly) come first. Experimenter (something the creator tried) only when the brief, or material the creator wrote, says they did it. Investigator (a detail most people miss) without "secret", "nobody tells you" or other hype. Fortune teller (how something is changing) never about market prices, search rankings or anyone's results. Magician (a sight or sound that stops the scroll) is for video only, on top of another format.
+- Proof that the creator has done something comes only from the brief or their own material, never from someone else's post. Never present another author's experience as the creator's. A time describes effort, such as how long a check takes, only when the brief or source gives it, never how fast a result comes.
+- Check every hook and rewrite it if one of these fails: the topic is clear in line 1; it can only be read one way, at a sixth grade reading level; it is about the reader's own problem; it makes them want the next line.
+- Video: choose what is on screen first, then the spoken line, then 3 to 5 words of on-screen text for the hook, all saying the same thing. Prefer a screen recording (a chart, a journal, the thing itself) so the creator need not be on camera, never showing profit and loss, balances, signals or made up entries. If there is nothing clear to show, change the idea.
+- In a carousel the cover title and its body can share the hook lines.`;
+
 const COPY_CRAFT = `Craft rules for every post (apply them silently, never mention them):
 - One post, one idea. Decide the single point and what the reader gets from it before the first line, then write the hook last.
 - Hook: line 1 is short, specific and concrete, and breaks the scroll with a moment the reader recognises, or names the narrow group they belong to ("If you revenge trade after a red day"). Lead with the reader's problem, not a statistic. Use a number only when the source or the brief gives it.
@@ -46,9 +59,10 @@ const COPY_CRAFT = `Craft rules for every post (apply them silently, never menti
 - So what test: after each claim the reader knows why it matters to their trading or their business.
 - Proof is process, never outcome: a rule, a checklist item, a journalling step, a review habit. Never invent a person, quote, number or result.
 - End with one thing. About half of the value and proof posts close with a short question that is easy to answer, the other half close with a statement finisher that could stand alone as a post. Never put a question on every post. Offer posts close with one soft call to action, a verb plus what they get ("Get the free rulebook"), never "Learn more" or "Click here".
-- Be concise. Aim for 100 to 200 characters per post (a list, compare or thread post may use more). Cut every word that does not carry the point: no warm-up, no setup sentence, no recap of what you just said, no hedging words (just, really, maybe, kind of).
+- Be concise. Aim for 100 to 200 characters per post (a list, compare, thread or three line hook post may use more). Cut every word that does not carry the point: no warm-up, no setup sentence (the topic line of a three line hook is not one), no recap of what you just said, no hedging words (just, really, maybe, kind of).
 - Be divisive. Value posts take a side: one clear, arguable opinion about a trading habit, myth or piece of common advice that a reasonable trader could disagree with, stated flatly with its reason ("Most traders don't need another indicator. They need a rule they obey."). Strong stance, not a neutral tip. Aim it at ideas, habits and common advice, never at people, groups or firms: no insults, no shaming anyone who lost money, no ragebait, no false controversy. An opinion never promises or implies profit, a win rate or a result, and it never tells anyone to take a trade.
 - The creator's own voice (vocabulary and attitude) wins on word choice. These two rules decide length and stance.
+${HOOK_CRAFT}
 ${AI_TELLS}`;
 
 // The visual structure of X posts, from the Create 24/7 guide: hook, body and
@@ -61,9 +75,9 @@ const X_STYLE = `X post layouts (apply them silently to X posts):
 - Hook forms: a command (Stop... or Don't...), a surprising or unpopular statement, a question, the benefit first, a narrow group named, or an incomplete thought. Use digits for numbers. Never invent a statistic, a study or social proof for a hook.
 - The finisher closes the idea in one line.
 - Question posts are either a pure question with no opinion in it (so people answer) or a stance followed by a question. A question is original and easy to answer in one line, never "thoughts?".
-- Repetition and a real compare or contrast appear in at most one post in three.
+- Repetition, compare layouts and hooks that state both sides of a contrast together appear in at most one post in three.
 - Personal story posts use only real material from the brief or the source. If there is none, write only "[NEED: your real story about <topic in a few words>]". Never invent a story.
-- Lists and compare posts may use the full length limit, other layouts stay around 100 to 200 characters.`;
+- Lists, compare and three line hook posts may use the full length limit, never over 280 characters. Other layouts, one-liners included, stay around 100 to 200 characters.`;
 
 // Short-video and carousel craft for TikTok and Instagram slots, adapted from
 // the MIT licensed social-media-skills (tiktok-script, reels-script,
@@ -75,7 +89,7 @@ const TIKTOK_CRAFT = `TikTok slots (apply silently to TikTok slots):
 - The hook works on three channels at once in the first second: a spoken line, bold on-screen text and a striking first frame. No greeting, no intro, no logo. The hook must be true and the video must pay it off.
 - Say the search keyword in the first 3 seconds, in the on-screen text and in the caption.
 - Make the ending feed the start: the last line sets up the first line, or an open question from the hook is answered at the very end, so the video is worth watching twice.
-- Keep it native: one person talking to the viewer, or a screen recording with a voice over. Never a polished ad.
+- Keep it native: a screen recording with a voice over first, or one person talking to the viewer. Never a polished ad.
 - Value and proof videos close with a follow or comment prompt. Offer and last videos close with the soft call to action and the link in the caption. Teaser videos close on the open question.`;
 
 const INSTAGRAM_CRAFT = `Instagram slots (apply silently to Instagram slots):
@@ -85,7 +99,7 @@ const INSTAGRAM_CRAFT = `Instagram slots (apply silently to Instagram slots):
 - Carousel: the mediaIdea lists the slides. The cover hooks and promises what the swipe gives, readable at thumbnail size. Each slide holds one idea, a short headline and at most one supporting line. Then a payoff slide, then one last slide with one ask, usually to save the post. 5 to 8 slides, no padding.
 - Never invent a number, result or person for a slide.`;
 
-const OFFER_CRAFT = `Offer posts follow four short steps: (1) the hook names the reader's problem, (2) one line makes the free resource wanted by what it helps them do or stop doing, (3) one line builds trust with something true about what it contains, taken from the brief only, (4) the call to action says what they get, that it is free and that it needs an email address. An offer post must still fit its slot's maxLength: the link counts as 23 characters, so aim for about 200 characters of text and never more than 240, and when the four steps do not fit, drop step 3 first, then shorten step 2. Across the campaign alternate desire posts and trust posts instead of repeating one. Create urgency only from a real deadline or limit the brief states, otherwise none.`;
+const OFFER_CRAFT = `Offer posts follow four short steps: (1) the hook names the reader's problem, (2) one line makes the free resource wanted by what it helps them do or stop doing, (3) one line builds trust with something true about what it contains, taken from the brief only, (4) the call to action says what they get, that it is free and that it needs an email address. An offer post must still fit its slot's maxLength: the link counts as 23 characters, so aim for about 200 characters of text and never more than 240, and when the four steps do not fit, drop step 3 first, then shorten step 2. Across the campaign alternate desire posts and trust posts instead of repeating one. Create urgency only from a real deadline or limit the brief states, otherwise none. Offer posts use these steps, not the three line hook.`;
 
 const AnalysisPrompt = z.object({
   tweets: z.array(
@@ -504,7 +518,7 @@ ${COPY_CRAFT}
 ${OFFER_CRAFT}
 ${X_STYLE}
 - X slots carry a closing: statement (the finisher is a statement, no question), question_pure (the post is a question with no opinion in it) or question_stance (a clear take, then a question). Follow it. Offer and last slots keep their call to action and need no question.
-- For every X slot also write exactly 2 more versions of the same idea in variations. Each version uses a different layout from the one in content and from the other version, keeps the same closing, facts and length limit, and keeps {{link}} when the role is offer or last. Slots of any other platform get an empty variations array.
+- For every X slot also write exactly 2 more versions of the same idea in variations. Each version uses a different layout from the one in content and from the other version and, for teaser, value and proof posts whose closing is not question_pure, a different hook format, keeps the same closing, facts and length limit, and keeps {{link}} when the role is offer or last. Slots of any other platform get an empty variations array.
 Write in the voice described, plain British English. Return exactly one entry per slot, with the slot number it was given.`,
       JSON.stringify({ brief, slots }),
       'medium'
@@ -580,7 +594,7 @@ Rules:
 - Keep the idea that made the original work, but never copy its phrases or sentences and never mention its author.
 - Keep facts generic: no numbers, results, names or claims that are not in the original post or that you cannot be sure of.
 - No hashtags, unless the style guide says the creator uses them.
-- The 3 drafts use 3 different layouts, and about half of them close with a question.
+- The 3 drafts use 3 different layouts and hook formats, and about half of them close with a question.
 ${COPY_CRAFT}
 ${X_STYLE}`,
       tweet,
@@ -618,7 +632,7 @@ ${options.styleGuide.trim()}
     } and write exactly 5 variations that keep the same core message.
 ${voice}
 Rules:
-- Exactly 5 variations, each with a different angle, hook or structure.
+- Exactly 5 variations, each with a different angle, hook format or structure.
 - ${
       options.format === 'thread'
         ? 'Every variation is a thread of 3 to 7 posts.'
@@ -952,7 +966,8 @@ ${this.packVoice(options.styleGuide)}
 Rules:
 - Exactly ${options.slides} slides. The first is a hook, the last a call to action, each one makes a single point.
 - Plain text only, no markdown or emoji.
-- No numbers, results, names or claims beyond what the source says. Never promise profits.`,
+- No numbers, results, names or claims beyond what the source says. Never promise profits.
+${HOOK_CRAFT}`,
       `<source>\n${source}\n</source>`,
       'medium'
     );
