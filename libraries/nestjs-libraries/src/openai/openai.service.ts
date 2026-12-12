@@ -3,6 +3,7 @@ import OpenAI from 'openai';
 import { shuffle } from 'lodash';
 import { zodResponseFormat } from 'openai/helpers/zod';
 import { z } from 'zod';
+import { HOOK_CRAFT } from '@gitroom/nestjs-libraries/anthropic/anthropic.service';
 
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY || 'sk-proj-',
@@ -73,7 +74,8 @@ export class OpenaiService {
           messages: [
             {
               role: 'system',
-              content: `You are an assistant that takes a social media post written by someone else and writes an original post inspired by it: keep the idea, the structure and the hook style that made it work, but use completely different wording, never copy sentences, never mention the original author. Keep about the same length and the same language.`,
+              content: `You are an assistant that takes a social media post written by someone else and writes an original post inspired by it: keep the idea, the structure and the hook style that made it work, but use completely different wording, never copy sentences, never mention the original author. Keep about the same length and the same language.
+${HOOK_CRAFT}`,
             },
             {
               role: 'user',
@@ -105,7 +107,9 @@ export class OpenaiService {
 Every line of the transcript is "number [start seconds - end seconds] text".
 Pick up to ${maxClips} clips, best first. A clip is a range of consecutive lines that starts with a hook, makes one complete point and is understandable without the rest of the video.
 The length of a clip is the end of its last line minus the start of its first line: it must be between 20 and 90 seconds, never longer, so check the numbers before answering.
-Clips must not overlap. Write the title and the post in this language, whatever the language of these instructions: ${language}.`,
+Clips must not overlap. Write the title and the post in this language, whatever the language of these instructions: ${language}.
+For the post text of each clip:
+${HOOK_CRAFT}`,
             },
             {
               role: 'user',
