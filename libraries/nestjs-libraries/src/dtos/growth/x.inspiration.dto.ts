@@ -169,7 +169,7 @@ export class XLibraryQueryDto {
 
   @IsOptional()
   @IsIn(['ratio', 'likes', 'recent'])
-  sort?: 'ratio' | 'likes' | 'recent' = 'ratio';
+  sort?: 'ratio' | 'likes' | 'recent' = 'recent';
 }
 
 export class XVoiceDto {
