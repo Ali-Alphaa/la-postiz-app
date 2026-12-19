@@ -207,8 +207,9 @@ export function useUppyUploader(props: {
     if (!disableImageCompression && !mediaProcessing) {
       uppy2.use(CompressionWrapper, {
         convertTypes: ['image/jpeg', 'image/png', 'image/webp'],
-        maxWidth: 1000,
-        maxHeight: 1000,
+        // room for the 2x post pictures (up to 2160x2700) without shrinking them
+        maxWidth: 2160,
+        maxHeight: 2700,
         quality: 1,
       });
     }

@@ -775,6 +775,29 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
+  // a still picture keeps its own format and detail: GIF only has 256 colours
+  private async stillImage(path: string): Promise<[Buffer, any]> {
+    const image = sharp(await this.readOrFetch(path))
+      .rotate()
+      .resize({
+        width: 4096,
+        height: 4096,
+        fit: 'inside',
+        withoutEnlargement: true,
+      });
+    const type = lookup(path) || 'image/jpeg';
+    const buffer = await image.toBuffer();
+    // X refuses pictures over 5 MB
+    if (buffer.length <= 5 * 1024 * 1024) {
+      return [buffer, { media_type: type, media_category: 'tweet_image' }];
+    }
+
+    return [
+      await image.flatten({ background: '#fff' }).jpeg({ quality: 90 }).toBuffer(),
+      { media_type: 'image/jpeg', media_category: 'tweet_image' },
+    ];
+  }
+
   private async uploadMediaEntries(
     client: TwitterApi,
     postDetails: PostDetails<any>[],
@@ -812,9 +835,10 @@ export class XProvider extends SocialAbstract implements SocialProvider {
                             media_category: 'tweet_image' as any,
                           }
                         )
-                      : client.v2.uploadMedia(
+                      : lookup(m.path) === 'image/gif'
+                      ? client.v2.uploadMedia(
                           await sharp(await this.readOrFetch(m.path), {
-                            animated: lookup(m.path) === 'image/gif',
+                            animated: true,
                           })
                             .resize({
                               width: 1000,
@@ -822,8 +846,11 @@ export class XProvider extends SocialAbstract implements SocialProvider {
                             .gif()
                             .toBuffer(),
                           {
-                            media_type: (lookup(m.path) || '') as any,
+                            media_type: 'image/gif' as any,
                           }
+                        )
+                      : client.v2.uploadMedia(
+                          ...(await this.stillImage(m.path))
                         )
                   ),
                   processing: false,
