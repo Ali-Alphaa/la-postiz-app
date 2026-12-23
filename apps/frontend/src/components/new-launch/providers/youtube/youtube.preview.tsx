@@ -5,6 +5,10 @@ import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { textSlicer } from '@gitroom/helpers/utils/count.length';
 import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
+import { useYoutubeVideo } from '@gitroom/frontend/components/new-launch/providers/youtube/use.youtube.video';
+import clsx from 'clsx';
+import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
+import { useWatch } from 'react-hook-form';
 
 export const YoutubePreview: FC<{
   maximumCharacters?: number;
@@ -12,6 +16,12 @@ export const YoutubePreview: FC<{
   const { value: topValue, integration } = useIntegration();
   const current = useLaunchStore((state) => state.current);
   const mediaDir = useMediaDirectory();
+  const { control, getValues } = useSettings();
+  const watchedFooter = useWatch({ control, name: 'footer' });
+  const footer: string | undefined = watchedFooter ?? getValues('footer');
+  const format = useYoutubeVideo(topValue?.[0]?.image?.[0]?.path);
+  const vertical = format === 'short' || format === 'long-vertical';
+  const frame = vertical ? 'w-full aspect-[9/16]' : 'w-full aspect-[calc(16/9)]';
 
   const renderContent = topValue.map((p) => {
     const newContent = stripHtmlValidation(
@@ -50,12 +60,16 @@ export const YoutubePreview: FC<{
     <div className="absolute left-0 top-0 gap-[12px] w-full h-full flex flex-col p-[16px] bg-bgYoutube">
       <div
         style={{ background: 'url(/no-video-youtube.png)' }}
-        className="!bg-cover w-full aspect-[calc(16/9)] rounded-[4px] overflow-hidden"
+        className={clsx(
+          '!bg-cover rounded-[4px] overflow-hidden shrink-0',
+          frame,
+          vertical && '!w-[220px] mx-auto'
+        )}
       >
         {!!renderContent?.[0]?.images?.[0]?.path && (
           <VideoOrImage
-            imageClassName="w-full aspect-[calc(16/9)]"
-            videoClassName="w-full aspect-[calc(16/9)] bg-black"
+            imageClassName={frame}
+            videoClassName={clsx(frame, 'bg-black')}
             autoplay={true}
             src={mediaDir.set(renderContent?.[0]?.images?.[0]?.path || '')}
           />
@@ -145,6 +159,14 @@ export const YoutubePreview: FC<{
         className="bg-youtubeBgAction rounded-[12px] p-[12px] text-[12px] font-[400] whitespace-pre-line"
         dangerouslySetInnerHTML={{ __html: renderContent?.[0]?.text }}
       />
+      {!!footer?.trim() && (
+        <div
+          dir="auto"
+          className="bg-youtubeBgAction rounded-[12px] p-[12px] text-[12px] font-[400] whitespace-pre-line"
+        >
+          {footer.trim()}
+        </div>
+      )}
     </div>
   );
 };

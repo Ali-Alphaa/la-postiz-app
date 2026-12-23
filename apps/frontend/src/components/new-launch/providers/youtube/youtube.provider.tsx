@@ -13,6 +13,16 @@ import { useWatch } from 'react-hook-form';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { Select } from '@gitroom/react/form/select';
 import { YoutubePreview } from '@gitroom/frontend/components/new-launch/providers/youtube/youtube.preview';
+import { Textarea } from '@gitroom/react/form/textarea';
+import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
+import { useYoutubeVideo } from '@gitroom/frontend/components/new-launch/providers/youtube/use.youtube.video';
+import {
+  buildYoutubeDescription,
+  YOUTUBE_DEFAULT_FOOTER,
+  YOUTUBE_DESCRIPTION_MAX_LENGTH,
+  youtubeDescriptionLength,
+} from '@gitroom/helpers/utils/youtube.format';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 const type = [
   {
     label: 'Public',
@@ -40,12 +50,45 @@ const madeForKids = [
 ];
 const YoutubeSettings: FC = () => {
   const t = useT();
-  const { register, control, setValue } = useSettings();
+  const { register, control, setValue, getValues } = useSettings();
   // the thumbnail is set from the media settings now, older posts may still
   // carry one here, and it wins over the media thumbnail
   const thumbnail = useWatch({ control, name: 'thumbnail' });
+  // the watcher stays empty until the field is edited, the default is only in
+  // the form values
+  const watchedFooter = useWatch({ control, name: 'footer' });
+  const footer = watchedFooter ?? getValues('footer');
+  const { value } = useIntegration();
+  const format = useYoutubeVideo(value?.[0]?.image?.[0]?.path);
+  const descriptionLength = youtubeDescriptionLength(
+    buildYoutubeDescription(
+      stripHtmlValidation('normal', value?.[0]?.content || '', true),
+      footer
+    )
+  );
   return (
     <div className="flex flex-col">
+      {format === 'short' && (
+        <div className="mb-[12px] text-[13px] font-[600]">
+          {t('youtube_format_short', 'This will post as a YouTube Short.')}
+        </div>
+      )}
+      {format === 'video' && (
+        <div className="mb-[12px] text-[13px] font-[600]">
+          {t(
+            'youtube_format_video',
+            'This will post as a normal video. Shorts need a square or vertical video of up to 3 minutes.'
+          )}
+        </div>
+      )}
+      {format === 'long-vertical' && (
+        <div className="mb-[12px] text-[13px] font-[600] text-yellow-500">
+          {t(
+            'youtube_format_long_vertical',
+            'This video is over 3 minutes, so YouTube will post it as a normal video, not a Short.'
+          )}
+        </div>
+      )}
       <Input label="Title" {...register('title')} maxLength={100} />
       <Select
         label="Type"
@@ -72,6 +115,20 @@ const YoutubeSettings: FC = () => {
         ))}
       </Select>
       <MediumTags label="Tags" {...register('tags')} />
+      <Textarea
+        label="Description footer"
+        {...register('footer', {
+          value: YOUTUBE_DEFAULT_FOOTER,
+        })}
+      />
+      {descriptionLength > YOUTUBE_DESCRIPTION_MAX_LENGTH && (
+        <div className="text-[12px] text-yellow-500">
+          {t(
+            'youtube_description_too_long',
+            'The description and footer together are too long for YouTube (5000 characters).'
+          )}
+        </div>
+      )}
       {!!thumbnail?.path && (
         <div className="mt-[20px] flex items-center gap-[10px] text-[12px]">
           <div className="flex-1">
