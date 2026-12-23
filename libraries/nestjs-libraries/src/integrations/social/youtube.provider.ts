@@ -27,6 +27,12 @@ import { setHeartbeatDetails } from '@gitroom/nestjs-libraries/temporal/temporal
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 
+import {
+  buildYoutubeDescription,
+  YOUTUBE_DESCRIPTION_MAX_LENGTH,
+  youtubeDescriptionLength,
+} from '@gitroom/helpers/utils/youtube.format';
+
 const clientAndYoutube = () => {
   const client = new google.auth.OAuth2({
     clientId: process.env.YOUTUBE_CLIENT_ID,
@@ -596,6 +602,25 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     const path = firstPost?.media?.[0]?.path!;
     const videoSize = await this.youtubeMediaSize(path);
 
+    const description = buildYoutubeDescription(
+      firstPost?.message,
+      settings.footer
+    );
+    // the composer counts the text without the footer, so check them together
+    // before YouTube answers with a less helpful error
+    if (
+      settings.footer &&
+      (youtubeDescriptionLength(description) > YOUTUBE_DESCRIPTION_MAX_LENGTH ||
+        /[<>]/.test(settings.footer))
+    ) {
+      throw new BadBody(
+        this.identifier,
+        '{}',
+        '{}',
+        'The description and footer must be under 5000 characters together, and the footer cannot contain < or >'
+      );
+    }
+
     // Start a resumable upload session: nothing exists on the channel until
     // the final byte is received, so nothing here is irreversible yet - the
     // bytes themselves are streamed by finalizePost, outside this activity.
@@ -612,7 +637,7 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
         body: JSON.stringify({
           snippet: {
             title: settings.title,
-            description: firstPost?.message,
+            description,
             ...(settings?.tags?.length
               ? { tags: settings.tags.map((p) => p.label) }
               : {}),

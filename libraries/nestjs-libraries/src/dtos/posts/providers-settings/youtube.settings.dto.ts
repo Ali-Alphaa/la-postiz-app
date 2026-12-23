@@ -78,6 +78,12 @@ export class YoutubeSettingsDto {
   @IsOptional()
   selfDeclaredMadeForKids: 'no' | 'yes';
 
+  // added to the end of the description
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  footer?: string;
+
   @IsOptional()
   @ValidateNested()
   @Type(() => MediaDto)
