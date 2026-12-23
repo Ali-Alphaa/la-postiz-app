@@ -115,8 +115,10 @@ export class XInspirationRepository {
       // a manual save of an author that is not known yet has no ratio
       ...(ratio ? { ratio } : {}),
       ...this.counts(tweet),
-      // saved by the user: brought back if it was hidden
-      ...(source !== 'auto' ? { source, deletedAt: null as Date | null } : {}),
+      // saved by the user: brought back if it was hidden, and the newest again
+      ...(source !== 'auto'
+        ? { source, deletedAt: null as Date | null, capturedAt: new Date() }
+        : {}),
     };
 
     return this._xViralTweet.model.xViralTweet.upsert({
@@ -142,7 +144,7 @@ export class XInspirationRepository {
   ) {
     return this._xViralTweet.model.xViralTweet.upsert({
       where: { organizationId_tweetId: { organizationId: orgId, tweetId } },
-      update: { source: 'manual', deletedAt: null },
+      update: { source: 'manual', deletedAt: null, capturedAt: new Date() },
       create: {
         organizationId: orgId,
         tweetId,
