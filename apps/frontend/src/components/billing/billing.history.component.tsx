@@ -20,15 +20,16 @@ interface Invoice {
   created: number;
   periodEnd: number;
   status: 'paid' | 'pending' | 'failed' | 'void';
+  paidWithCredit: boolean;
   downloadUrl: string | null;
   viewUrl: string | null;
 }
 
 const PAGE_SIZE = 10;
 // invoices under $10 (trial starts, proration leftovers) are left out of the history
-const MIN_AMOUNT = 1000;
+export const MIN_AMOUNT = 1000;
 
-const useInvoices = () => {
+export const useInvoices = () => {
   const fetch = useFetch();
   return useSWR<Invoice[]>(
     '/billing/invoices',
@@ -125,7 +126,12 @@ export const BillingHistory: FC<{ modal?: boolean }> = ({ modal }) => {
           amountLabel: formatAmount(invoice.amount, invoice.currency),
           purchaseDate: formatDate(invoice.created),
           endDate: formatDate(invoice.periodEnd),
-          statusInfo: statuses[invoice.status] || statuses.void,
+          statusInfo: invoice.paidWithCredit
+            ? {
+                ...statuses.paid,
+                label: t('billing_status_paid_with_credit', 'Paid with credit'),
+              }
+            : statuses[invoice.status] || statuses.void,
         })),
     [data, statuses, t]
   );

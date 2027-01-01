@@ -13,15 +13,17 @@ import { OAuth2Client } from 'google-auth-library/build/src/auth/oauth2client';
 import { YoutubeSettingsDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/youtube.settings.dto';
 import {
   BadBody,
+  NotEnoughScopes,
   PublishedWithError,
   RefreshToken,
   SocialAbstract,
   ValidityMedia,
+  rangeReadFailure,
   stripQuery,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import * as process from 'node:process';
 import dayjs from 'dayjs';
-import { createReadStream, statSync } from 'fs';
+import { statSync } from 'fs';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { setHeartbeatDetails } from '@gitroom/nestjs-libraries/temporal/temporal.heartbeat';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
@@ -61,12 +63,20 @@ const clientAndYoutube = () => {
   return { client, youtube, oauth2, youtubeAnalytics };
 };
 
-@Rules('YouTube must have on video attachment, it cannot be empty')
+@Rules(
+  [
+    'YouTube must have on video attachment, it cannot be empty.',
+    'Comments can only contain text, and cannot be added to private or made for kids videos.',
+    'If the video was made or altered with AI, ask the user if they want to mark it as AI, and set made_with_ai to true only when they say yes. YouTube asks for it only when the content looks realistic, not for animation or clearly unrealistic content.',
+  ].join(' ')
+)
 export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   override maxConcurrentJob = 200; // YouTube has strict upload quotas
   identifier = 'youtube';
   name = 'YouTube';
   isBetweenSteps = true;
+  // The Analytics API has no lookback limit, so the previous period loads too
+  analyticsPreviousPeriod = true;
   dto = YoutubeSettingsDto;
   scopes = [
     'https://www.googleapis.com/auth/userinfo.profile',
@@ -241,6 +251,25 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       };
     }
 
+    if (body.includes('mfkWrite')) {
+      return {
+        type: 'bad-body',
+        value:
+          'Your video was published, but YouTube does not allow comments on made for kids videos.',
+      };
+    }
+
+    if (
+      body.includes('comment thread could not be created') ||
+      (body.includes('youtube.commentThread') && body.includes('videoNotFound'))
+    ) {
+      return {
+        type: 'bad-body',
+        value:
+          'Your video was published, but YouTube did not allow the comment. Please check that the video is not private and that comments are turned on for it.',
+      };
+    }
+
     if (body.includes('youtubeSignupRequired')) {
       return {
         type: 'bad-body',
@@ -282,7 +311,7 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     }`;
 
     if (text.includes('invalid_rapt')) {
-      return `because your organization's Google Workspace session policy invalidated its access. Ask your Google Workspace admin to mark Postiz as a trusted app and turn on "Exempt trusted apps" (https://support.google.com/a/answer/9368756) to prevent this from happening again`;
+      return `Your organization's Google Workspace session policy invalidated its access. Ask your Google Workspace admin to mark Postiz as a trusted app and turn on "Exempt trusted apps" (https://support.google.com/a/answer/9368756) to prevent this from happening again`;
     }
 
     return undefined;
@@ -371,6 +400,11 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       });
 
       const channels = response.data.items || [];
+      if (!channels.length) {
+        throw new NotEnoughScopes(
+          'This Google account has no YouTube channel, please create one or connect the Google account that owns your channel'
+        );
+      }
 
       return channels.map((channel) => ({
         id: channel.id!,
@@ -385,7 +419,18 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       }));
     } catch (error) {
       console.error('Failed to fetch YouTube channels:', error);
-      return [];
+      const body = JSON.stringify((error as any)?.response?.data || {});
+      if (body.includes('youtubeSignupRequired')) {
+        throw new NotEnoughScopes(
+          'This Google account has no YouTube channel, please create one or connect the Google account that owns your channel'
+        );
+      }
+      if (body.includes('authenticatedUserAccountSuspended')) {
+        throw new NotEnoughScopes(
+          'YouTube reports the account of this channel as suspended, please check its status in YouTube Studio and try again once it is resolved'
+        );
+      }
+      throw error;
     }
   }
 
@@ -427,8 +472,8 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     const { client, youtube } = clientAndYoutube();
     client.setCredentials({ access_token: accessToken });
 
-    // don't go through pages() here, it swallows the real Google error and an
-    // empty list would be reported as a missing channel
+    // don't go through pages() here, it reports an empty list as an account
+    // without a channel
     const { data } = await youtube(client).channels.list({
       part: ['id'],
       mine: true,
@@ -462,6 +507,10 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   // Keep each upload batch well below the 10-minute activity timeout, the
   // workflow calls finalizePost again for the remaining bytes.
   private static readonly YOUTUBE_UPLOAD_BATCH_MS = 4 * 60 * 1000;
+  // YouTube only applies a custom thumbnail to a Short once the video finished
+  // processing. Past this wait the thumbnail is set anyway, like before, so a
+  // slow (long) video never holds its post back for more.
+  private static readonly YOUTUBE_PROCESSING_WAIT_MS = 10 * 60 * 1000;
 
   // Resolves the total byte size of the media without loading it into memory:
   // a HEAD request for remote URLs, statSync for local files.
@@ -514,9 +563,10 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       // A store that ignores Range (200 with the full file) or answers with an
       // error page would corrupt the upload at this offset.
       if (response.status !== 206) {
+        await response.body?.cancel().catch(() => {});
         throw new BadBody(
           this.identifier,
-          '{}',
+          rangeReadFailure(response),
           '{}',
           'The media storage did not return the requested byte range, please try again'
         );
@@ -525,10 +575,7 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       return response.body;
     }
 
-    return createReadStream(this.localMediaPath(path, this.identifier), {
-      start,
-      end,
-    });
+    return this.localMediaStream(path, this.identifier, { start, end });
   }
 
   // Asks the upload session for the truth: the created video when the upload
@@ -590,6 +637,59 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     );
   }
 
+  // The uploaded video exists, only its thumbnail is left: YouTube ignores a
+  // custom thumbnail set on a Short before processing finished, so stay
+  // pending until processingDetails says it is done (or the wait runs out).
+  private async youtubeProcessingStatus(
+    accessToken: string,
+    pendingData: {
+      videoId?: string;
+      processingSince?: number;
+    }
+  ): Promise<PendingCheckResponse> {
+    const next = {
+      ...pendingData,
+      processingSince: pendingData.processingSince || Date.now(),
+    };
+
+    if (
+      Date.now() - next.processingSince >=
+      YoutubeProvider.YOUTUBE_PROCESSING_WAIT_MS
+    ) {
+      return { status: 'ready', pendingData: next };
+    }
+
+    try {
+      const { items } = await (
+        await this.fetch(
+          `https://www.googleapis.com/youtube/v3/videos?part=processingDetails&id=${next.videoId}`,
+          {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          }
+        )
+      ).json();
+
+      // not listed yet right after the upload, check again later
+      if (!items?.length) {
+        return { status: 'pending', pendingData: next };
+      }
+
+      // succeeded, failed or terminated: waiting more changes nothing
+      if (items[0].processingDetails?.processingStatus !== 'processing') {
+        return { status: 'ready', pendingData: next };
+      }
+    } catch (err) {
+      if (err instanceof RefreshToken) {
+        throw err;
+      }
+
+      // the video is already live, never fail the post over this read: check
+      // again later, the wait above bounds it
+    }
+
+    return { status: 'pending', pendingData: next };
+  }
+
   async postPending(
     id: string,
     accessToken: string,
@@ -645,6 +745,9 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
           status: {
             privacyStatus: settings.type,
             selfDeclaredMadeForKids: settings.selfDeclaredMadeForKids === 'yes',
+            ...(this.assetBoolean(settings.made_with_ai)
+              ? { containsSyntheticMedia: true }
+              : {}),
           },
         }),
       }
@@ -691,9 +794,15 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       thumbnail: string;
       videoId?: string;
       postDbId?: string;
+      processingSince?: number;
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
+    // the upload is done, only the thumbnail is waiting for processing
+    if (pendingData.videoId) {
+      return this.youtubeProcessingStatus(accessToken, pendingData);
+    }
+
     let probe: { videoId: string } | { uploadedBytes: number };
     try {
       probe = await this.probeUploadSession(
@@ -713,10 +822,10 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     // the upload completed: the video exists, only the thumbnail may be left
     if ('videoId' in probe) {
       if (pendingData.thumbnail) {
-        return {
-          status: 'ready',
-          pendingData: { ...pendingData, videoId: probe.videoId },
-        };
+        return this.youtubeProcessingStatus(accessToken, {
+          ...pendingData,
+          videoId: probe.videoId,
+        });
       }
 
       return {
@@ -743,6 +852,7 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       thumbnail: string;
       videoId?: string;
       postDbId?: string;
+      processingSince?: number;
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
@@ -853,6 +963,15 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       } else {
         videoId = probe.videoId;
       }
+
+      // the video was just created and is still processing: the status check
+      // waits for it before the thumbnail is set
+      if (pendingData.thumbnail) {
+        return {
+          status: 'pending',
+          pendingData: { ...pendingData, videoId },
+        };
+      }
     }
 
     const releaseURL = `https://www.youtube.com/watch?v=${videoId}`;
@@ -863,20 +982,33 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       const youtubeClient = youtube(client);
 
       try {
-        await this.runInConcurrent(async () =>
-          youtubeClient.thumbnails.set({
-            videoId,
-            media: {
-              body: (
-                await this.getSsrfSafeAxios()({
-                  url: pendingData.thumbnail,
-                  method: 'GET',
-                  responseType: 'stream',
-                })
-              ).data,
-            },
-          })
-        );
+        await this.runInConcurrent(async () => {
+          try {
+            return await youtubeClient.thumbnails.set({
+              videoId,
+              media: {
+                body: (
+                  await this.getSsrfSafeAxios()({
+                    url: pendingData.thumbnail,
+                    method: 'GET',
+                    responseType: 'stream',
+                  })
+                ).data,
+              },
+            });
+          } catch (err: any) {
+            const data = err?.response?.data;
+            console.error(
+              'YouTube thumbnail set failed:',
+              videoId,
+              err?.response?.status,
+              typeof data?.pipe === 'function'
+                ? err?.message
+                : JSON.stringify(data || err?.message || {})
+            );
+            throw err;
+          }
+        });
       } catch (err) {
         // the video is already live: a rejected thumbnail must not lose its id
         // and URL (a token problem is left to the refresh + retry path, the
@@ -929,10 +1061,12 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       // Cap below the 10-minute activity timeout of the old workflows using
       // this method, leaving room for one more full upload batch: failing here
       // is safe (no video exists until the upload completes and the abandoned
-      // session just expires), timing the activity out is not.
+      // session just expires), timing the activity out is not. Once the video
+      // exists only the quick thumbnail call is left, never fail it here.
       if (
+        !pendingData.videoId &&
         Date.now() - started >
-        8 * 60 * 1000 - YoutubeProvider.YOUTUBE_UPLOAD_BATCH_MS
+          8 * 60 * 1000 - YoutubeProvider.YOUTUBE_UPLOAD_BATCH_MS
       ) {
         throw new BadBody(
           this.identifier,
@@ -963,14 +1097,59 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
+  async comment(
+    id: string,
+    postId: string,
+    lastCommentId: string | undefined,
+    accessToken: string,
+    postDetails: PostDetails[],
+    integration: Integration
+  ): Promise<PostResponse[]> {
+    const [commentPost] = postDetails;
+    const { client, youtube } = clientAndYoutube();
+    client.setCredentials({ access_token: accessToken });
+    const youtubeClient = youtube(client);
+
+    const { data } = await this.runInConcurrent(async () =>
+      youtubeClient.commentThreads.insert({
+        part: ['snippet'],
+        requestBody: {
+          snippet: {
+            videoId: postId,
+            topLevelComment: {
+              snippet: { textOriginal: commentPost.message },
+            },
+          },
+        },
+      })
+    );
+
+    return [
+      {
+        id: commentPost.id,
+        postId: data.id!,
+        releaseURL: `https://www.youtube.com/watch?v=${postId}&lc=${data.id}`,
+        status: 'success',
+      },
+    ];
+  }
+
+  analyticsDays() {
+    return [7, 30, 90];
+  }
+
   async analytics(
     id: string,
     accessToken: string,
-    date: number
+    date: number,
+    offset = 0
   ): Promise<AnalyticsData[]> {
     try {
-      const endDate = dayjs().format('YYYY-MM-DD');
-      const startDate = dayjs().subtract(date, 'day').format('YYYY-MM-DD');
+      // offset moves the window back, its length stays `date` days. Both
+      // dates are inclusive, so an earlier window ends the day before.
+      const end = dayjs().subtract(offset ? offset + 1 : 0, 'day');
+      const endDate = end.format('YYYY-MM-DD');
+      const startDate = end.subtract(date, 'day').format('YYYY-MM-DD');
 
       const { client, youtubeAnalytics } = clientAndYoutube();
       client.setCredentials({ access_token: accessToken });
@@ -997,6 +1176,7 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       const acc = [] as any[];
       acc.push({
         label: 'Estimated Minutes Watched',
+        aggregation: 'sum',
         data: mappedData?.map((p: any) => ({
           total: p.estimatedMinutesWatched,
           date: p.day,
@@ -1023,6 +1203,7 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
 
       acc.push({
         label: 'Subscribers Gained',
+        aggregation: 'sum',
         data: mappedData?.map((p: any) => ({
           total: p.subscribersGained,
           date: p.day,
@@ -1031,6 +1212,7 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
 
       acc.push({
         label: 'Subscribers Lost',
+        aggregation: 'sum',
         data: mappedData?.map((p: any) => ({
           total: p.subscribersLost,
           date: p.day,
@@ -1039,6 +1221,7 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
 
       acc.push({
         label: 'Likes',
+        aggregation: 'sum',
         data: mappedData?.map((p: any) => ({
           total: p.likes,
           date: p.day,

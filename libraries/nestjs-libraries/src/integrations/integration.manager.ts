@@ -33,6 +33,7 @@ import { GmbProvider } from '@gitroom/nestjs-libraries/integrations/social/gmb.p
 import { KickProvider } from '@gitroom/nestjs-libraries/integrations/social/kick.provider';
 import { TwitchProvider } from '@gitroom/nestjs-libraries/integrations/social/twitch.provider';
 import { SocialAbstract } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { AutomationActionParams } from '@gitroom/nestjs-libraries/integrations/automation.decorator';
 import { MoltbookProvider } from '@gitroom/nestjs-libraries/integrations/social/moltbook.provider';
 import { SkoolProvider } from '@gitroom/nestjs-libraries/integrations/social/skool.provider';
 import { WhopProvider } from '@gitroom/nestjs-libraries/integrations/social/whop.provider';
@@ -77,6 +78,14 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new TumblrProvider(),
   // new MastodonCustomProvider(),
 ];
+
+// A platform and the providers of its channels, LinkedIn: linkedin and
+// linkedin-page
+export interface SocialPlatform {
+  identifier: string;
+  name: string;
+  providers: string[];
+}
 
 @Injectable()
 export class IntegrationManager {
@@ -138,6 +147,7 @@ export class IntegrationManager {
             isExternal: !!p.externalUrl,
             isWeb3: !!p.isWeb3,
             isChromeExtension: !!p.isChromeExtension,
+            analyticsDays: p.analyticsDays?.() || [],
             ...(p.extensionCookies
               ? { extensionCookies: p.extensionCookies }
               : {}),
@@ -158,12 +168,56 @@ export class IntegrationManager {
     return socialIntegrationList.reduce(
       (all, current) => ({
         ...all,
-        [current.identifier]:
+        // mcp is for getPlatformTools, not for the readers of this list
+        [current.identifier]: (
           Reflect.getMetadata('custom:tool', current.constructor.prototype) ||
-          [],
+          []
+        ).map(({ mcp, ...tool }: any) => tool),
       }),
       {}
     );
+  }
+
+  // The @Tool methods of a platform, each one as a tool of its own. providers
+  // are the ones that have it: instagram-standalone can't search audio
+  getPlatformTools(platform: SocialPlatform) {
+    return socialIntegrationList
+      .filter((p) => platform.providers.includes(p.identifier))
+      .reduce(
+        (all, current) => {
+          for (const { mcp, ...tool } of Reflect.getMetadata(
+            'custom:tool',
+            current.constructor.prototype
+          ) || []) {
+            const name = mcp.name || tool.methodName;
+            const exists = all.find(
+              (p) => p.name === name && p.methodName === tool.methodName
+            );
+            if (exists) {
+              exists.providers.push(current.identifier);
+              continue;
+            }
+
+            all.push({
+              ...tool,
+              ...mcp,
+              name,
+              providers: [current.identifier],
+            });
+          }
+
+          return all;
+        },
+        [] as {
+          name: string;
+          title: string;
+          description: string;
+          dataSchema: { key: string; type: string; description: string }[];
+          methodName: string;
+          optional?: string[];
+          providers: string[];
+        }[]
+      );
   }
 
   // POST /integrations/function runs a provider method by name with the
@@ -226,6 +280,26 @@ export class IntegrationManager {
       .filter((f) => f.plugs.length);
   }
 
+  // The providers that can run automations and the actions each one has
+  getAllAutomations(): {
+    name: string;
+    identifier: string;
+    actions: (AutomationActionParams & { methodName: string })[];
+  }[] {
+    return socialIntegrationList
+      .filter(
+        (p) => !!p.automationEvents && !this.isHiddenProvider(p.identifier)
+      )
+      .map((p) => ({
+        name: p.name,
+        identifier: p.identifier,
+        actions:
+          Reflect.getMetadata('custom:automation', p.constructor.prototype) ||
+          [],
+      }))
+      .filter((p) => p.actions.length);
+  }
+
   getInternalPlugs(providerName: string) {
     const p = socialIntegrationList.find((p) => p.identifier === providerName)!;
     return {
@@ -241,6 +315,45 @@ export class IntegrationManager {
 
   getAllowedSocialsIntegrations() {
     return socialIntegrationList.map((p) => p.identifier);
+  }
+
+  // The providers grouped by platform: the part before the dash, the same one
+  // that names the task queue of a post
+  getPlatforms(): SocialPlatform[] {
+    return socialIntegrationList.reduce((all, current) => {
+      const identifier = current.identifier.split('-')[0].toLowerCase();
+      const platform = all.find((p) => p.identifier === identifier);
+      if (platform) {
+        platform.providers.push(current.identifier);
+        return all;
+      }
+
+      return [
+        ...all,
+        {
+          identifier,
+          // some names carry the login type on a second line
+          name: current.name.split('\n')[0],
+          providers: [current.identifier],
+        },
+      ];
+    }, [] as SocialPlatform[]);
+  }
+
+  // Providers that connect with a plain redirect to the platform - nothing to
+  // type or install first - so following a link is enough (the same ones the
+  // invite links of the add-channel screen offer)
+  getLinkableSocialsIntegrations() {
+    return socialIntegrationList
+      .filter(
+        (p) =>
+          !this.isHiddenProvider(p.identifier) &&
+          !p.externalUrl &&
+          !p.customFields &&
+          !p.isWeb3 &&
+          !p.isChromeExtension
+      )
+      .map((p) => p.identifier);
   }
   getSocialIntegration(integration: string): SocialProvider {
     return socialIntegrationList.find((i) => i.identifier === integration)!;

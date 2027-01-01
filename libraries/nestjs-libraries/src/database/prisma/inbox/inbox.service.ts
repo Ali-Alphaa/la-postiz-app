@@ -246,7 +246,9 @@ export class InboxService {
         continue;
       }
       try {
-        await this.syncIntegration(integration);
+        await this.syncIntegration(
+          await this._integrationService.decryptTokens(integration)
+        );
       } catch (err) {
         this._logger.warn(
           `Inbox sync failed for ${integration.id}: ${(err as Error).message}`
@@ -270,7 +272,9 @@ export class InboxService {
     let created = 0;
     for (const integration of integrations) {
       try {
-        created += await this.syncIntegration(integration);
+        created += await this.syncIntegration(
+          await this._integrationService.decryptTokens(integration)
+        );
       } catch (err) {
         errors.push({
           channel: integration.name,
@@ -318,9 +322,8 @@ export class InboxService {
     if (!item) {
       throw new NotFoundException('Message not found');
     }
-    const integration = await this._inboxRepository.getIntegration(
-      orgId,
-      item.integrationId
+    const integration = await this._integrationService.decryptTokens(
+      await this._inboxRepository.getIntegration(orgId, item.integrationId)
     );
     const provider =
       integration &&

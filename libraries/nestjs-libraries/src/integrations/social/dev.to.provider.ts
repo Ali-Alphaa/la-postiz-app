@@ -1,4 +1,5 @@
 import {
+  AnalyticsData,
   AuthTokenDetails,
   PostDetails,
   PostResponse,
@@ -95,7 +96,15 @@ export class DevToProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
-  @Tool({ description: 'Tag list', dataSchema: [] })
+  @Tool({
+    description: 'Tag list',
+    dataSchema: [],
+    mcp: {
+      title: 'List Tags',
+      name: 'tagsList',
+      description: 'List the DEV tags an article can have',
+    },
+  })
   async tags(token: string) {
     const tags = await (
       await fetch('https://dev.to/api/tags?per_page=1000&page=1', {
@@ -108,7 +117,16 @@ export class DevToProvider extends SocialAbstract implements SocialProvider {
     return tags.map((p: any) => ({ value: p.id, label: p.name }));
   }
 
-  @Tool({ description: 'Organization list', dataSchema: [] })
+  @Tool({
+    description: 'Organization list',
+    dataSchema: [],
+    mcp: {
+      title: 'List Organizations',
+      name: 'organizationsList',
+      description:
+        'List the DEV organizations the user published articles under, to publish an article for one of them',
+    },
+  })
   async organizations(token: string) {
     const orgs = await (
       await fetch('https://dev.to/api/articles/me/all?per_page=1000', {
@@ -184,5 +202,84 @@ export class DevToProvider extends SocialAbstract implements SocialProvider {
         releaseURL: url,
       },
     ];
+  }
+
+  async postAnalytics(
+    integrationId: string,
+    accessToken: string,
+    postId: string,
+    date: number
+  ): Promise<AnalyticsData[]> {
+    const today = dayjs().format('YYYY-MM-DD');
+
+    try {
+      // Lifetime totals of a single article, only available to its author
+      const data = await (
+        await fetch(
+          `https://dev.to/api/analytics/totals?article_id=${encodeURIComponent(
+            postId
+          )}`,
+          {
+            headers: {
+              'api-key': accessToken,
+            },
+          }
+        )
+      ).json();
+
+      if (!data || data.error) {
+        return [];
+      }
+
+      const result: AnalyticsData[] = [];
+
+      if (data.page_views?.total !== undefined) {
+        result.push({
+          label: 'Views',
+          percentageChange: 0,
+          data: [{ total: String(data.page_views.total), date: today }],
+        });
+      }
+
+      // reactions.total includes bookmarks (readinglist), the article page doesn't
+      if (data.reactions?.total !== undefined) {
+        result.push({
+          label: 'Reactions',
+          percentageChange: 0,
+          data: [
+            {
+              total: String(
+                data.reactions.total - (data.reactions.readinglist || 0)
+              ),
+              date: today,
+            },
+          ],
+        });
+      }
+
+      if (data.reactions?.readinglist !== undefined) {
+        result.push({
+          label: 'Bookmarks',
+          percentageChange: 0,
+          data: [{ total: String(data.reactions.readinglist), date: today }],
+        });
+      }
+
+      if (data.comments?.total !== undefined) {
+        result.push({
+          label: 'Comments',
+          percentageChange: 0,
+          data: [{ total: String(data.comments.total), date: today }],
+        });
+      }
+
+      return result;
+    } catch (err: any) {
+      console.error(
+        'Error fetching Dev.to post analytics:',
+        err?.cause?.code || err?.message || err
+      );
+      return [];
+    }
   }
 }

@@ -28,6 +28,8 @@ import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/me
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
 import { ChangePostStatusDto } from '@gitroom/nestjs-libraries/dtos/posts/change.post.status.dto';
 import { UpdatePostSettingsDto } from '@gitroom/nestjs-libraries/dtos/posts/update.post.settings.dto';
+import { UpdatePostAttachmentsDto } from '@gitroom/nestjs-libraries/dtos/posts/update.post.attachments.dto';
+import { UpdatePostDateDto } from '@gitroom/nestjs-libraries/dtos/posts/update.post.date.dto';
 import {
   AuthorizationActions,
   Sections,
@@ -37,6 +39,7 @@ import { VideoFunctionDto } from '@gitroom/nestjs-libraries/dtos/videos/video.fu
 import { UploadDto } from '@gitroom/nestjs-libraries/dtos/media/upload.dto';
 import { GetMediaDto } from '@gitroom/nestjs-libraries/dtos/media/get.media.dto';
 import { ClippingDto } from '@gitroom/nestjs-libraries/dtos/clipping/clipping.dto';
+import { ConnectLinkDto } from '@gitroom/nestjs-libraries/dtos/integrations/connect.link.dto';
 import { ClippingService } from '@gitroom/nestjs-libraries/database/prisma/clipping/clipping.service';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { GetNotificationsDto } from '@gitroom/nestjs-libraries/dtos/notifications/get.notifications.dto';
@@ -136,11 +139,7 @@ export class PublicIntegrationsController {
     @Query() query: GetPostsDto
   ) {
     Sentry.metrics.count('public_api-request', 1);
-    const posts = await this._postsService.getPosts(org.id, query);
-    return {
-      posts,
-      // comments,
-    };
+    return this._postsService.getPostsPage(org.id, query, 100);
   }
 
   @Post('/posts')
@@ -154,9 +153,10 @@ export class PublicIntegrationsController {
       {
         ...rawBody,
         // a date per channel is a dashboard feature, the public API keeps one
-        // date for the whole request
+        // date for the whole request. Automations are not part of the public
+        // API yet.
         posts: Array.isArray(rawBody?.posts)
-          ? rawBody.posts.map((post: any) => omit(post, 'date'))
+          ? rawBody.posts.map((post: any) => omit(post, 'date', 'automationId'))
           : rawBody?.posts,
       },
       org.id,
@@ -331,7 +331,10 @@ export class PublicIntegrationsController {
         identifier: integration.providerIdentifier,
         picture: integration.picture,
         disabled: integration.disabled,
+        refreshNeeded: integration.refreshNeeded,
         profile: integration.profile,
+        reconnectSuggested:
+          this._integrationService.reconnectSuggested(integration),
         customer: integration.customer
           ? {
               id: integration.customer.id,
@@ -382,15 +385,58 @@ export class PublicIntegrationsController {
         await integrationProvider.generateAuthUrl();
 
       if (refresh) {
-        await ioRedis.set(`refresh:${state}`, refresh, 'EX', 3600);
+        // The callback matches the channel by its provider account id, while
+        // API callers only know the integration id.
+        const existing = await this._integrationService.getIntegrationById(
+          org.id,
+          refresh
+        );
+        await ioRedis.set(
+          `refresh:${state}`,
+          existing?.internalId || refresh,
+          'EX',
+          3600
+        );
       }
 
       await ioRedis.set(`organization:${state}`, org.id, 'EX', 3600);
       await ioRedis.set(`login:${state}`, codeVerifier, 'EX', 3600);
+      await ioRedis.set(
+        `provider:${state}`,
+        integrationProvider.identifier,
+        'EX',
+        3600
+      );
 
       return { url };
     } catch (err) {
       throw new HttpException({ msg: 'Failed to generate auth URL' }, 500);
+    }
+  }
+
+  // Unlike /social/:integration, the URL is a Postiz page: the person reads
+  // what connecting the channel means before they are sent to the platform.
+  // The channel limit is checked again when they continue from that page
+  @Post('/integrations/connect')
+  @CheckPolicies([AuthorizationActions.Create, Sections.CHANNEL])
+  async createConnectLink(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: ConnectLinkDto
+  ) {
+    Sentry.metrics.count('public_api-request', 1);
+    try {
+      return await this._integrationService.createConnectLink(
+        org.id,
+        body.integration,
+        body.redirectUrl,
+        body.allowMultiple
+      );
+    } catch (err) {
+      // Refused integrations keep this route's { msg } error shape
+      if (err instanceof HttpException) {
+        throw new HttpException({ msg: err.message }, err.getStatus());
+      }
+      throw err;
     }
   }
 
@@ -633,6 +679,36 @@ export class PublicIntegrationsController {
     );
   }
 
+  @Put('/posts/:id/attachments')
+  async updatePostAttachments(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: UpdatePostAttachmentsDto
+  ) {
+    Sentry.metrics.count('public_api-request', 1);
+    return this._postsService.updatePostAttachments(
+      org.id,
+      id,
+      body.attachments,
+      'API'
+    );
+  }
+
+  @Put('/posts/:id/date')
+  async updatePostDate(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: UpdatePostDateDto
+  ) {
+    Sentry.metrics.count('public_api-request', 1);
+    return this._postsService.updatePostDate(
+      org.id,
+      id,
+      body.date,
+      body.timezone
+    );
+  }
+
   @Put('/posts/:id/status')
   async changePostStatus(
     @GetOrgFromRequest() org: Organization,
@@ -715,6 +791,20 @@ export class PublicIntegrationsController {
       throw new HttpException({ msg: 'Tool not found' }, 404);
     }
 
+    if (
+      this._integrationService.pageNeverSelected(
+        getIntegration,
+        integrationProvider
+      )
+    ) {
+      throw new HttpException(
+        {
+          msg: 'The connection of this channel was not finished. Please finish connecting it and select the page or account to post to, then try again.',
+        },
+        400
+      );
+    }
+
     while (true) {
       try {
         // @ts-ignore
@@ -729,14 +819,11 @@ export class PublicIntegrationsController {
       } catch (err) {
         if (err instanceof RefreshToken) {
           const data = await this._refreshIntegrationService.refresh(
-            getIntegration
+            getIntegration,
+            err.message
           );
 
           if (!data) {
-            await this._integrationService.disconnectChannel(
-              org.id,
-              getIntegration
-            );
             throw new HttpException(
               { msg: 'Channel disconnected due to expired token' },
               401
@@ -755,6 +842,13 @@ export class PublicIntegrationsController {
             continue;
           }
         }
+        console.error('Public API integration-trigger failed:', {
+          integration: getIntegration.id,
+          provider: integrationProvider.identifier,
+          methodName: body.methodName,
+          error: (err as any)?.message,
+          response: (err as any)?.details?.[0]?.json,
+        });
         throw new HttpException({ msg: 'Unexpected error' }, 500);
       }
     }

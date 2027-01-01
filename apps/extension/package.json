@@ -1,6 +1,6 @@
 {
   "name": "postiz-extension",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Postiz browser extension: cookie-based platform authentication, X capture and scheduler (Postiz), Instagram and TikTok capture (BrightBean Studio)",
   "scripts": {
     "build": "rm -rf dist extension.zip && vite build && CONTENT_ENTRY=x vite build -c vite.config.content.ts && CONTENT_ENTRY=instagram vite build -c vite.config.content.ts && CONTENT_ENTRY=tiktok vite build -c vite.config.content.ts && cp manifest.json dist/manifest.json && cd dist && zip -qr ../extension.zip .",

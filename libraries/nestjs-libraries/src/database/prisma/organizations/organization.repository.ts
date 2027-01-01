@@ -1,9 +1,13 @@
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Role, ShortLinkPreference, SubscriptionTier } from '@prisma/client';
 import { Injectable } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
-import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import {
+  DELETED_DATE,
+  makeId,
+} from '@gitroom/nestjs-libraries/services/make.is';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 
 @Injectable()
@@ -11,7 +15,8 @@ export class OrganizationRepository {
   constructor(
     private _organization: PrismaRepository<'organization'>,
     private _userOrg: PrismaRepository<'userOrganization'>,
-    private _user: PrismaRepository<'user'>
+    private _user: PrismaRepository<'user'>,
+    private _oauthAuth: PrismaRepository<'oAuthAuthorization'>
   ) {}
 
   createMaxUser(id: string, name: string, saasName: string, email: string) {
@@ -75,11 +80,14 @@ export class OrganizationRepository {
     return this._organization.model.organization.count();
   }
 
+  // The org's owner (an invite only ever grants USER or ADMIN), so inviting a
+  // super admin into an org can't turn its API key into the super-admin API
   getSuperAdminUser(orgId: string) {
     return this._userOrg.model.userOrganization.findFirst({
       where: {
         organizationId: orgId,
         disabled: false,
+        role: Role.SUPERADMIN,
         user: {
           isSuperAdmin: true,
           deletedAt: null,
@@ -135,6 +143,10 @@ export class OrganizationRepository {
   }
 
   getImpersonateUser(name: string) {
+    // the older deleted accounts have a hashed email and name
+    const hash = (value: string) =>
+      createHash('md5').update(value).digest('hex');
+
     return this._userOrg.model.userOrganization.findMany({
       where: {
         OR: [
@@ -195,6 +207,21 @@ export class OrganizationRepository {
                     contains: name,
                   },
                 },
+                {
+                  deletedAt: { not: null },
+                  OR: [
+                    {
+                      email: {
+                        startsWith: `deleted_${hash(
+                          name.trim().toLowerCase()
+                        )}_`,
+                      },
+                    },
+                    {
+                      name: hash(name.trim()),
+                    },
+                  ],
+                },
               ],
             },
           },
@@ -242,6 +269,9 @@ export class OrganizationRepository {
       },
       data: {
         apiKey: AuthService.fixedEncryption(makeSecureId(20)),
+      },
+      select: {
+        id: true,
       },
     });
   }
@@ -420,6 +450,18 @@ export class OrganizationRepository {
       return false;
     }
 
+    const checkIfMemberExists =
+      await this._userOrg.model.userOrganization.findFirst({
+        where: {
+          userId,
+          organizationId: orgId,
+        },
+      });
+
+    if (checkIfMemberExists) {
+      return false;
+    }
+
     const checkForSubscription =
       await this._organization.model.organization.findFirst({
         where: {
@@ -437,6 +479,8 @@ export class OrganizationRepository {
     ) {
       return false;
     }
+
+    await this.revokeOAuthAuthorizations(orgId, userId);
 
     const create = await this._userOrg.model.userOrganization.create({
       data: {
@@ -529,29 +573,70 @@ export class OrganizationRepository {
   }
 
   async getLastPublishDate(organizationId: string) {
-    const org = await this._organization.model.organization.findUnique({
-      where: {
-        id: organizationId,
-      },
-      select: {
-        post: {
-          where: {
-            state: 'PUBLISHED',
-          },
-          orderBy: {
-            publishDate: 'desc',
-          },
-          take: 1,
-          select: {
-            publishDate: true,
+    // Still publishing, or about to: a post scheduled exactly a day after the
+    // previous one must not end the streak
+    const lookahead = Date.now() + 5 * 60 * 1000;
+    const [org, recurring] = await Promise.all([
+      this._organization.model.organization.findUnique({
+        where: {
+          id: organizationId,
+        },
+        select: {
+          post: {
+            where: {
+              deletedAt: null,
+              parentPostId: null,
+              intervalInDays: null,
+              OR: [
+                { state: 'PUBLISHED' },
+                { state: 'QUEUE', publishDate: { lte: new Date(lookahead) } },
+              ],
+            },
+            orderBy: {
+              publishDate: 'desc',
+            },
+            take: 1,
+            select: {
+              publishDate: true,
+            },
           },
         },
-      },
-    });
+      }),
+      // Recurring posts keep their first publishDate and are republished on
+      // the interval grid, count their latest occurrence instead
+      this._organization.model.organization.findUnique({
+        where: {
+          id: organizationId,
+        },
+        select: {
+          post: {
+            where: {
+              deletedAt: null,
+              parentPostId: null,
+              intervalInDays: { not: null },
+              state: { in: ['PUBLISHED', 'QUEUE'] },
+              publishDate: { lte: new Date(lookahead) },
+            },
+            select: {
+              publishDate: true,
+              intervalInDays: true,
+            },
+          },
+        },
+      }),
+    ]);
 
-    const publishDate = org?.post?.[0]?.publishDate;
+    const dates = [
+      ...(org?.post || []).map((p) => p.publishDate.getTime()),
+      ...(recurring?.post || []).map((p) => {
+        const first = p.publishDate.getTime();
+        const interval = p.intervalInDays * 24 * 60 * 60 * 1000;
+        return first + Math.floor((lookahead - first) / interval) * interval;
+      }),
+    ];
+
     // Never in the future, the streak workflow sleeps until a day after it
-    return publishDate ? Math.min(publishDate.getTime(), Date.now()) : null;
+    return dates.length ? Math.min(Math.max(...dates), Date.now()) : null;
   }
 
   async getTeam(orgId: string) {
@@ -592,6 +677,7 @@ export class OrganizationRepository {
                 id: true,
                 sendSuccessEmails: true,
                 sendFailureEmails: true,
+                sendInfoEmails: true,
               },
             },
           },
@@ -600,18 +686,53 @@ export class OrganizationRepository {
     });
   }
 
-  deleteOrganization(orgId: string) {
-    return this._organization.model.organization.update({
+  updateTeamMemberRole(orgId: string, userId: string, role: 'USER' | 'ADMIN') {
+    return this._userOrg.model.userOrganization.update({
       where: {
-        id: orgId,
+        userId_organizationId: {
+          userId,
+          organizationId: orgId,
+        },
       },
       data: {
-        deletedAt: new Date(),
+        role,
+      },
+      select: {
+        id: true,
       },
     });
   }
 
+  private revokeOAuthAuthorizations(orgId: string, userId: string) {
+    return this._oauthAuth.model.oAuthAuthorization.updateMany({
+      where: {
+        organizationId: orgId,
+        userId,
+        revokedAt: null,
+      },
+      data: {
+        revokedAt: new Date(),
+      },
+    });
+  }
+
+  // The role is overwritten too, the date tells when that already happened
+  getDeletedOrgsOfAccount(userId: string) {
+    return this._organization.model.organization.findMany({
+      where: {
+        deletedAt: { not: null },
+        OR: [
+          { users: { some: { userId, role: Role.SUPERADMIN } } },
+          { users: { some: { userId } }, createdAt: DELETED_DATE },
+        ],
+      },
+      select: { id: true },
+    });
+  }
+
   async deleteTeamMember(orgId: string, userId: string) {
+    await this.revokeOAuthAuthorizations(orgId, userId);
+
     return this._userOrg.model.userOrganization.delete({
       where: {
         userId_organizationId: {
@@ -647,6 +768,31 @@ export class OrganizationRepository {
     });
   }
 
+  getAutoLinkPreview(orgId: string) {
+    return this._organization.model.organization.findUnique({
+      where: {
+        id: orgId,
+      },
+      select: {
+        autoLinkPreview: true,
+      },
+    });
+  }
+
+  updateAutoLinkPreview(orgId: string, autoLinkPreview: boolean) {
+    return this._organization.model.organization.update({
+      where: {
+        id: orgId,
+      },
+      data: {
+        autoLinkPreview,
+      },
+      select: {
+        autoLinkPreview: true,
+      },
+    });
+  }
+
   updateShortlinkPreference(orgId: string, shortlink: ShortLinkPreference) {
     return this._organization.model.organization.update({
       where: {
@@ -654,6 +800,9 @@ export class OrganizationRepository {
       },
       data: {
         shortlink,
+      },
+      select: {
+        shortlink: true,
       },
     });
   }

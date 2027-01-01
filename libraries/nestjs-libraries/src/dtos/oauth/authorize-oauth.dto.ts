@@ -40,8 +40,9 @@ export class AuthorizeOAuthQueryDto {
   @IsOptional()
   scope?: string;
 
-  // RFC 8707 resource indicator sent by MCP clients, only used to tell if
-  // the connection can be relayed to a self-hosted instance
+  // RFC 8707 resource indicator sent by MCP clients: tells if the connection
+  // can be relayed to a self-hosted instance, and limits it to a platform
+  // (OAuthService.resourcePlatform)
   @IsString()
   @IsOptional()
   resource?: string;
@@ -61,6 +62,11 @@ export class ApproveOAuthDto {
   @IsIn(['approve', 'deny'])
   action: 'approve' | 'deny';
 
+  // the organization shown on the consent screen
+  @IsString()
+  @IsOptional()
+  organization_id?: string;
+
   @IsString()
   @IsOptional()
   redirect_uri?: string;
@@ -75,6 +81,10 @@ export class ApproveOAuthDto {
   @IsString()
   @IsOptional()
   code_challenge_method?: string;
+
+  @IsString()
+  @IsOptional()
+  resource?: string;
 }
 
 export class AuthorizeSelfHostedDto {

@@ -1,6 +1,7 @@
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { SocialAbstract } from '../social.abstract';
 import {
+  AnalyticsData,
   AuthTokenDetails,
   PostDetails,
   PostResponse,
@@ -87,7 +88,6 @@ export class ListmonkProvider extends SocialAbstract implements SocialProvider {
     const body: { url: string; username: string; password: string } =
       JSON.parse(Buffer.from(params.code, 'base64').toString());
 
-    console.log(body);
     try {
       const basic = Buffer.from(body.username + ':' + body.password).toString(
         'base64'
@@ -118,7 +118,15 @@ export class ListmonkProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
-  @Tool({ description: 'List of available lists', dataSchema: [] })
+  @Tool({
+    description: 'List of available lists',
+    dataSchema: [],
+    mcp: {
+      title: 'List Mailing Lists',
+      name: 'mailingLists',
+      description: 'List the ListMonk mailing lists a campaign can be sent to',
+    },
+  })
   async list(
     token: string,
     data: any,
@@ -145,7 +153,15 @@ export class ListmonkProvider extends SocialAbstract implements SocialProvider {
     return postTypes.data.results.map((p: any) => ({ id: p.id, name: p.name }));
   }
 
-  @Tool({ description: 'List of available templates', dataSchema: [] })
+  @Tool({
+    description: 'List of available templates',
+    dataSchema: [],
+    mcp: {
+      title: 'List Templates',
+      name: 'templatesList',
+      description: 'List the ListMonk templates a campaign can use',
+    },
+  })
   async templates(
     token: string,
     data: any,
@@ -282,8 +298,105 @@ export class ListmonkProvider extends SocialAbstract implements SocialProvider {
         id: postDetails[0].id,
         status: 'completed',
         releaseURL: `${body.url}/api/campaigns/${campaignId}/preview`,
-        postId,
+        postId: typeof postId === 'string' ? postId : '',
       },
     ];
+  }
+
+  async postAnalytics(
+    integrationId: string,
+    accessToken: string,
+    postId: string,
+    date: number,
+    integration?: Integration
+  ): Promise<AnalyticsData[]> {
+    const today = dayjs().format('YYYY-MM-DD');
+    const perPage = 50;
+    const maxPages = 10;
+
+    if (!integration?.customInstanceDetails) {
+      return [];
+    }
+
+    try {
+      const body: { url: string; username: string; password: string } =
+        JSON.parse(
+          AuthService.fixedDecryption(integration.customInstanceDetails)
+        );
+
+      const auth = Buffer.from(`${body.username}:${body.password}`).toString(
+        'base64'
+      );
+
+      // The campaign is stored by its uuid and /api/campaigns/:id only takes the
+      // numeric id, so look for it in the newest campaigns
+      let campaign: any;
+      for (let page = 1; page <= maxPages && !campaign; page++) {
+        const { data } = await (
+          await this.fetch(
+            `${body.url}/api/campaigns?order_by=created_at&order=desc&no_body=true&per_page=${perPage}&page=${page}`,
+            {
+              headers: {
+                Authorization: `Basic ${auth}`,
+              },
+            }
+          )
+        ).json();
+
+        const results = data?.results || [];
+        campaign = results.find((p: any) => p.uuid === postId);
+
+        if (results.length < perPage) {
+          break;
+        }
+      }
+
+      if (!campaign) {
+        return [];
+      }
+
+      const result: AnalyticsData[] = [];
+
+      if (campaign.sent !== undefined) {
+        result.push({
+          label: 'Sent',
+          percentageChange: 0,
+          data: [{ total: String(campaign.sent), date: today }],
+        });
+      }
+
+      if (campaign.views !== undefined) {
+        result.push({
+          label: 'Views',
+          percentageChange: 0,
+          data: [{ total: String(campaign.views), date: today }],
+        });
+      }
+
+      if (campaign.clicks !== undefined) {
+        result.push({
+          label: 'Clicks',
+          percentageChange: 0,
+          data: [{ total: String(campaign.clicks), date: today }],
+        });
+      }
+
+      if (campaign.bounces !== undefined) {
+        result.push({
+          label: 'Bounces',
+          percentageChange: 0,
+          data: [{ total: String(campaign.bounces), date: today }],
+        });
+      }
+
+      return result;
+    } catch (err: any) {
+      // The credentials are static, a refresh cannot fix a rejected login
+      console.error(
+        'Error fetching ListMonk post analytics:',
+        err?.cause?.code || err?.message || err
+      );
+      return [];
+    }
   }
 }
