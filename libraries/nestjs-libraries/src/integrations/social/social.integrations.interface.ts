@@ -31,6 +31,7 @@ export interface IAuthenticator {
   ): Promise<AnalyticsData[]>;
   analyticsPreviousPeriod?: boolean; // analytics() honors `offset`, so the previous period is loaded for comparison
   analyticsDays?(): number[]; // Date ranges (in days) analytics() supports, empty hides the channel analytics
+  analyticsCache?(publishDate?: Date): number; // Seconds to keep loaded analytics, of a post when publishDate is given, otherwise of the channel (1 hour by default)
   postAnalytics?(
     integrationId: string,
     accessToken: string,
@@ -43,7 +44,8 @@ export interface IAuthenticator {
     releaseId: string,
     integration: Integration,
     settings: any,
-    releaseURL: string
+    releaseURL: string,
+    publishedAt?: Date
   ): Promise<
     | { postId: string; releaseURL: string }
     | { pending: true }

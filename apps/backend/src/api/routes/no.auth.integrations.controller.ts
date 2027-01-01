@@ -306,6 +306,13 @@ export class NoAuthIntegrationsController {
         if (fetchMethod) {
           // @ts-ignore - dynamic method call
           pages = await integrationProvider[fetchMethod](accessToken);
+          if (!pages?.some((page) => !page.disabledReason)) {
+            console.log(
+              `No selectable pages for ${integration} in organization ${
+                org.id
+              }: ${pages?.length || 0} listed`
+            );
+          }
         }
       } catch (err) {
         console.log('Failed to fetch pages:', err);
@@ -437,6 +444,14 @@ export class NoAuthIntegrationsController {
         .saveScopes(org.id, createUpdate.id, scopes)
         .catch(() => {});
     }
+
+    await this._integrationService
+      .clearAnalyticsCache(
+        org.id,
+        createUpdate.id,
+        integrationProvider.analyticsDays?.() || []
+      )
+      .catch(() => {});
 
     this._refreshIntegrationService
       .startRefreshWorkflow(org.id, createUpdate.id, integrationProvider)

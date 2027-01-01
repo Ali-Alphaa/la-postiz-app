@@ -170,8 +170,8 @@ export class PostsRepository {
   // mapping or a hand-written provider throw (unmapped API responses carry
   // the 'Unknown Error' placeholder instead). Internal debug strings (e.g.
   // 'No Post') and unmapped failures come out as null, except the two
-  // unconfirmed-post strings, which get the notification's text, and the
-  // reconnect / disabled channel stops, which get a fixed text.
+  // unconfirmed-post strings and timeouts, which get the notification's text,
+  // and the reconnect / disabled channel stops, which get a fixed text.
   private curatedError(
     error?: string | null,
     integration?: { providerIdentifier: string; name: string }
@@ -180,15 +180,16 @@ export class PostsRepository {
       return null;
     }
     // the post may be live, but the platform never gave a final status
+    const unconfirmed = `Your post was sent to ${capitalize(
+      integration?.providerIdentifier
+    )}, but we couldn't confirm it was published. Please check your ${
+      integration?.name
+    } account before posting again to avoid duplicates.`;
     if (
       error === 'Could not confirm the post status' ||
       error === 'Could not publish after several attempts'
     ) {
-      return `Your post was sent to ${capitalize(
-        integration?.providerIdentifier
-      )}, but we couldn't confirm it was published. Please check your ${
-        integration?.name
-      } account before posting again to avoid duplicates.`;
+      return unconfirmed;
     }
     const reconnect = `We couldn't post to ${capitalize(
       integration?.providerIdentifier
@@ -205,6 +206,9 @@ export class PostsRepository {
     }
     try {
       const parsed = JSON.parse(error);
+      if (parsed?.failure?.cause?.timeoutFailureInfo) {
+        return unconfirmed;
+      }
       const [type, message] = parsed?.cause?.failure?.message
         ? [parsed?.cause?.type, parsed?.cause?.failure?.message]
         : [
@@ -225,7 +229,8 @@ export class PostsRepository {
   async getPosts(
     orgId: string,
     query: GetPostsDto,
-    includeAttachments = false
+    includeAttachments = false,
+    providers?: string[]
   ) {
     // Use the provided start and end dates directly
     const startDate = dayjs.utc(query.startDate).toDate();
@@ -245,6 +250,7 @@ export class PostsRepository {
         deletedAt: null as any,
         organizationId: orgId,
         ...(query.customer ? { customerId: query.customer } : {}),
+        ...(providers ? { providerIdentifier: { in: providers } } : {}),
       },
       deletedAt: null as Date | null,
       parentPostId: null as string | null,
@@ -1632,6 +1638,12 @@ export class PostsRepository {
   }
 
   async getPostByForWebhookId(postId: string, integrationId: string) {
+    // The id comes from the platform's answer and is only typed, not checked:
+    // Prisma leaves out, or treats as a filter, a value that is not a string
+    if (typeof postId !== 'string') {
+      return [];
+    }
+
     const select = {
       id: true,
       content: true,
@@ -1653,6 +1665,7 @@ export class PostsRepository {
     const posts = await this._post.model.post.findMany({
       where: {
         id: postId,
+        integrationId,
         deletedAt: null,
         parentPostId: null,
       },

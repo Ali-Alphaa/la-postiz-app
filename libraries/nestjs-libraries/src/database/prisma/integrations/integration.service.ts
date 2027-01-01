@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
+import { MediaRepository } from '@gitroom/nestjs-libraries/database/prisma/media/media.repository';
 import { IntegrationRepository } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.repository';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import {
@@ -24,7 +25,7 @@ import {
 import { IntegrationTimeDto } from '@gitroom/nestjs-libraries/dtos/integrations/integration.time.dto';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { PlugDto } from '@gitroom/nestjs-libraries/dtos/plugs/plug.dto';
-import { difference, uniq } from 'lodash';
+import { difference, isObject, isPlainObject, uniq, uniqBy } from 'lodash';
 import utc from 'dayjs/plugin/utc';
 import { AutopostRepository } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.repository';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
@@ -49,7 +50,8 @@ export class IntegrationService {
     @Inject(forwardRef(() => RefreshIntegrationService))
     private _refreshIntegrationService: RefreshIntegrationService,
     private _temporalService: TemporalService,
-    private _encryptionService: EncryptionService
+    private _encryptionService: EncryptionService,
+    private _mediaRepository: MediaRepository
   ) {}
 
   async changeActiveCron(orgId: string) {
@@ -123,16 +125,33 @@ export class IntegrationService {
     rootInternalId?: string,
     expectedRootInternalId?: string | null
   ) {
-    const uploadedPicture = picture
-      ? picture?.indexOf('imagedelivery.net') > -1
-        ? picture
-        : await this.storage.uploadSimple(picture).catch((err) => {
-            console.log('Failed to upload profile picture:', picture, err);
-            return undefined;
-          })
-      : undefined;
+    // a refresh passes the picture the channel had when it was read, the
+    // channel keeps the one it has now. A connect can pass a stored file of
+    // another organization and needs its own copy
+    const isRefresh = expectedRootInternalId !== undefined;
+    const keepPicture =
+      !!picture &&
+      picture.indexOf('imagedelivery.net') > -1 &&
+      !this.storage.isStoredUrl(picture);
+    const uploadedPicture =
+      picture && !(isRefresh && this.storage.isStoredUrl(picture))
+        ? keepPicture
+          ? picture
+          : await this.storage.uploadSimple(picture).catch((err) => {
+              console.log('Failed to upload profile picture:', picture, err);
+              return undefined;
+            })
+        : undefined;
+    if (uploadedPicture && !keepPicture) {
+      await this._mediaRepository.saveHiddenFile(org, uploadedPicture);
+    }
+    const previous = uploadedPicture
+      ? await this._integrationRepository
+          .getChannelPicture(org, internalId)
+          .catch(() => null)
+      : null;
 
-    return this._integrationRepository.createOrUpdateIntegration(
+    const saved = await this._integrationRepository.createOrUpdateIntegration(
       additionalSettings,
       oneTimeToken,
       org,
@@ -152,6 +171,47 @@ export class IntegrationService {
       rootInternalId,
       expectedRootInternalId
     );
+    await this.removeChannelPicture(org, previous);
+
+    return saved;
+  }
+
+  // The stored picture of a channel that was deleted or got another one. Never
+  // throws, the channel itself is already saved
+  private async removeChannelPicture(
+    org: string,
+    channel: Pick<Integration, 'picture' | 'providerIdentifier'> | null
+  ) {
+    const picture = channel?.picture;
+    // a link with imagedelivery.net was kept as it was sent, it is not our copy
+    if (
+      !picture ||
+      !this.storage.isStoredUrl(picture) ||
+      picture.indexOf('imagedelivery.net') > -1
+    ) {
+      return;
+    }
+
+    try {
+      // a picture the user can change is a link the user sent, the file can
+      // belong to the media library or to someone else
+      if (
+        this._integrationManager.getSocialIntegration(
+          channel.providerIdentifier
+        )?.changeProfilePicture ||
+        (await this._integrationRepository.isPictureInUse(org, picture))
+      ) {
+        return;
+      }
+
+      await this.storage.removeFile(picture);
+      await this._integrationRepository.clearPictureOfDeletedChannels(
+        org,
+        picture
+      );
+    } catch (err) {
+      console.error(`Could not remove the channel picture ${picture}:`, err);
+    }
   }
 
   saveScopes(org: string, id: string, scopes: string[]) {
@@ -320,9 +380,21 @@ export class IntegrationService {
     return (
       !!provider?.pageRequiredToPost &&
       (integration.inBetweenSteps ||
-        (!!integration.rootInternalId &&
-          integration.internalId === integration.rootInternalId &&
-          !provider.isPageId?.(integration.internalId)))
+        this.pageNeverSelected(integration, provider))
+    );
+  }
+
+  // Unlike needsPageSelection, a channel that already holds its page id is not
+  // caught when inBetweenSteps was left on. Same check postSocial does
+  pageNeverSelected(
+    integration: Pick<Integration, 'internalId' | 'rootInternalId'>,
+    provider: SocialProvider
+  ) {
+    return (
+      !!provider?.pageRequiredToPost &&
+      !!integration.rootInternalId &&
+      integration.internalId === integration.rootInternalId &&
+      !provider.isPageId?.(integration.internalId)
     );
   }
 
@@ -491,10 +563,26 @@ export class IntegrationService {
     integration: Integration,
     err = ''
   ) {
+    // some names are split in two lines, e.g. "Instagram\n(Standalone)"
+    const platform =
+      this._integrationManager
+        .getSocialIntegration(integration.providerIdentifier)
+        ?.name.replace('\n', ' ') || integration.providerIdentifier;
+    // the notification already ends with "Please reconnect it"
+    const cause = err
+      .trim()
+      .replace(
+        /(^|[,.] (After that, )?)please re-?(connect|authenticate)( (your|the|this) [\w ]*(account|channel))?\.?$/i,
+        ''
+      );
+    const reason = cause
+      ? ` Reason: ${cause}${/[.!?]$/.test(cause) ? '' : '.'}`
+      : '';
+
     await this._notificationService.inAppNotification(
       orgId,
-      `Could not refresh your ${integration.providerIdentifier} channel`,
-      `Could not refresh your ${integration.providerIdentifier} channel ${err}. Please go back to the system and connect it again ${process.env.FRONTEND_URL}/launches`,
+      `Your ${platform} channel was disconnected`,
+      `Your ${platform} channel "${integration.customName || integration.name}" was disconnected.${reason} Please reconnect it: ${process.env.FRONTEND_URL}/launches`,
       true,
       false,
       'info'
@@ -584,7 +672,10 @@ export class IntegrationService {
   }
 
   async deleteChannel(org: string, id: string) {
-    return this._integrationRepository.deleteChannel(org, id);
+    const deleted = await this._integrationRepository.deleteChannel(org, id);
+    await this.removeChannelPicture(org, deleted);
+
+    return { id: deleted.id };
   }
 
   async disableIntegrations(org: string, totalChannels: number) {
@@ -599,7 +690,26 @@ export class IntegrationService {
     return this._integrationRepository.checkForDeletedOnceAndUpdate(org, page);
   }
 
+  // The page a user picks is a flat object of ids. Each provider names its
+  // fields differently, so there is no DTO to check it and it is checked here.
+  // A list of strings is let through: the callback's query parameters travel
+  // with the selection, and a repeated one arrives as a list.
+  private isPageSelection(page: any) {
+    return (
+      isPlainObject(page) &&
+      !Object.values(page).some(
+        (value) =>
+          isObject(value) &&
+          !(Array.isArray(value) && value.every((v) => typeof v === 'string'))
+      )
+    );
+  }
+
   async saveProviderPage(org: string, id: string, data: any) {
+    if (!this.isPageSelection(data)) {
+      throw new HttpException('Invalid request', HttpStatus.BAD_REQUEST);
+    }
+
     const getIntegration = await this._integrationRepository.getIntegrationById(
       org,
       id
@@ -662,6 +772,9 @@ export class IntegrationService {
       );
     }
 
+    const previous = await this._integrationRepository
+      .getChannelPicture(org, String(getIntegrationInformation.id))
+      .catch(() => null);
     const saved = await this._integrationRepository.updateIntegration(
       id,
       {
@@ -678,6 +791,13 @@ export class IntegrationService {
 
     if (!saved) {
       throw new HttpException('Invalid request', HttpStatus.BAD_REQUEST);
+    }
+
+    if (saved.picture) {
+      await this._mediaRepository.saveHiddenFile(org, saved.picture);
+      // the picture of the login, and of the channel when it was reconnected
+      await this.removeChannelPicture(org, getIntegration);
+      await this.removeChannelPicture(org, previous);
     }
 
     return { success: true };
@@ -698,14 +818,13 @@ export class IntegrationService {
     if (allPages.length > 100) {
       throw new HttpException('Too many pages selected', HttpStatus.BAD_REQUEST);
     }
-    const pages = allPages.filter(
-      (page, index) =>
-        allPages.findIndex((p) => JSON.stringify(p) === JSON.stringify(page)) ===
-        index
-    );
-    if (!pages.length) {
+    if (
+      !allPages.length ||
+      !allPages.every((page) => this.isPageSelection(page))
+    ) {
       throw new HttpException('Invalid request', HttpStatus.BAD_REQUEST);
     }
+    const pages = uniqBy(allPages, (page) => JSON.stringify(page));
 
     const getIntegration = await this._integrationRepository.getIntegrationById(
       org,
@@ -940,7 +1059,8 @@ export class IntegrationService {
     org: Organization,
     integration: string,
     date: string,
-    forceRefresh = false
+    forceRefresh = false,
+    cause = ''
   ): Promise<AnalyticsData[]> {
     // Days to load, missing or invalid on some public API calls (same default as the app)
     const days = Number(date) > 0 ? Number(date) : 7;
@@ -969,7 +1089,8 @@ export class IntegrationService {
       forceRefresh
     ) {
       const data = await this._refreshIntegrationService.refresh(
-        getIntegration
+        getIntegration,
+        cause
       );
       if (!data) {
         return [];
@@ -1033,17 +1154,26 @@ export class IntegrationService {
           'EX',
           !process.env.NODE_ENV || process.env.NODE_ENV === 'development'
             ? 1
-            : 3600
+            : // an empty result can be a failed request, don't keep it for long
+              (analytics.length && integrationProvider.analyticsCache?.()) ||
+                3600
         );
         return analytics;
       } catch (e) {
         if (e instanceof RefreshToken) {
-          return this.checkAnalytics(org, integration, date, true);
+          return this.checkAnalytics(org, integration, date, true, e.message);
         }
       }
     }
 
     return [];
+  }
+
+  // Analytics loaded before a reconnect can be empty or miss metrics
+  async clearAnalyticsCache(org: string, integration: string, days: number[]) {
+    await Promise.all(
+      days.map((day) => ioRedis.del(`integration:${org}:${integration}:${day}`))
+    );
   }
 
   // Each metric's value for the whole period (the sum of its points, their
@@ -1158,6 +1288,16 @@ export class IntegrationService {
     );
 
     if (!getIntegration || !originalIntegration) {
+      return;
+    }
+
+    // the plug comes from the settings of the post: it has to be one of the
+    // platform the post was published on
+    if (
+      !this._integrationManager
+        .getInternalPlugs(originalIntegration.providerIdentifier)
+        .internalPlugs.some((p: any) => p.identifier === data.plugName)
+    ) {
       return;
     }
 

@@ -331,6 +331,7 @@ export class PublicIntegrationsController {
         identifier: integration.providerIdentifier,
         picture: integration.picture,
         disabled: integration.disabled,
+        refreshNeeded: integration.refreshNeeded,
         profile: integration.profile,
         reconnectSuggested:
           this._integrationService.reconnectSuggested(integration),
@@ -790,6 +791,20 @@ export class PublicIntegrationsController {
       throw new HttpException({ msg: 'Tool not found' }, 404);
     }
 
+    if (
+      this._integrationService.pageNeverSelected(
+        getIntegration,
+        integrationProvider
+      )
+    ) {
+      throw new HttpException(
+        {
+          msg: 'The connection of this channel was not finished. Please finish connecting it and select the page or account to post to, then try again.',
+        },
+        400
+      );
+    }
+
     while (true) {
       try {
         // @ts-ignore
@@ -804,14 +819,11 @@ export class PublicIntegrationsController {
       } catch (err) {
         if (err instanceof RefreshToken) {
           const data = await this._refreshIntegrationService.refresh(
-            getIntegration
+            getIntegration,
+            err.message
           );
 
           if (!data) {
-            await this._integrationService.disconnectChannel(
-              org.id,
-              getIntegration
-            );
             throw new HttpException(
               { msg: 'Channel disconnected due to expired token' },
               401
@@ -830,6 +842,13 @@ export class PublicIntegrationsController {
             continue;
           }
         }
+        console.error('Public API integration-trigger failed:', {
+          integration: getIntegration.id,
+          provider: integrationProvider.identifier,
+          methodName: body.methodName,
+          error: (err as any)?.message,
+          response: (err as any)?.details?.[0]?.json,
+        });
         throw new HttpException({ msg: 'Unexpected error' }, 500);
       }
     }

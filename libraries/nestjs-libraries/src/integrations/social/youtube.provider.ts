@@ -23,7 +23,7 @@ import {
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import * as process from 'node:process';
 import dayjs from 'dayjs';
-import { createReadStream, statSync } from 'fs';
+import { statSync } from 'fs';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { setHeartbeatDetails } from '@gitroom/nestjs-libraries/temporal/temporal.heartbeat';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
@@ -66,6 +66,7 @@ const clientAndYoutube = () => {
 @Rules(
   [
     'YouTube must have on video attachment, it cannot be empty.',
+    'Comments can only contain text, and cannot be added to private or made for kids videos.',
     'If the video was made or altered with AI, ask the user if they want to mark it as AI, and set made_with_ai to true only when they say yes. YouTube asks for it only when the content looks realistic, not for animation or clearly unrealistic content.',
   ].join(' ')
 )
@@ -250,6 +251,25 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       };
     }
 
+    if (body.includes('mfkWrite')) {
+      return {
+        type: 'bad-body',
+        value:
+          'Your video was published, but YouTube does not allow comments on made for kids videos.',
+      };
+    }
+
+    if (
+      body.includes('comment thread could not be created') ||
+      (body.includes('youtube.commentThread') && body.includes('videoNotFound'))
+    ) {
+      return {
+        type: 'bad-body',
+        value:
+          'Your video was published, but YouTube did not allow the comment. Please check that the video is not private and that comments are turned on for it.',
+      };
+    }
+
     if (body.includes('youtubeSignupRequired')) {
       return {
         type: 'bad-body',
@@ -291,7 +311,7 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     }`;
 
     if (text.includes('invalid_rapt')) {
-      return `because your organization's Google Workspace session policy invalidated its access. Ask your Google Workspace admin to mark Postiz as a trusted app and turn on "Exempt trusted apps" (https://support.google.com/a/answer/9368756) to prevent this from happening again`;
+      return `Your organization's Google Workspace session policy invalidated its access. Ask your Google Workspace admin to mark Postiz as a trusted app and turn on "Exempt trusted apps" (https://support.google.com/a/answer/9368756) to prevent this from happening again`;
     }
 
     return undefined;
@@ -555,10 +575,7 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       return response.body;
     }
 
-    return createReadStream(this.localMediaPath(path, this.identifier), {
-      start,
-      end,
-    });
+    return this.localMediaStream(path, this.identifier, { start, end });
   }
 
   // Asks the upload session for the truth: the created video when the upload
@@ -1078,6 +1095,43 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
 
       pendingData = finalize.pendingData;
     }
+  }
+
+  async comment(
+    id: string,
+    postId: string,
+    lastCommentId: string | undefined,
+    accessToken: string,
+    postDetails: PostDetails[],
+    integration: Integration
+  ): Promise<PostResponse[]> {
+    const [commentPost] = postDetails;
+    const { client, youtube } = clientAndYoutube();
+    client.setCredentials({ access_token: accessToken });
+    const youtubeClient = youtube(client);
+
+    const { data } = await this.runInConcurrent(async () =>
+      youtubeClient.commentThreads.insert({
+        part: ['snippet'],
+        requestBody: {
+          snippet: {
+            videoId: postId,
+            topLevelComment: {
+              snippet: { textOriginal: commentPost.message },
+            },
+          },
+        },
+      })
+    );
+
+    return [
+      {
+        id: commentPost.id,
+        postId: data.id!,
+        releaseURL: `https://www.youtube.com/watch?v=${postId}&lc=${data.id}`,
+        status: 'success',
+      },
+    ];
   }
 
   analyticsDays() {

@@ -2,6 +2,8 @@ import { Global, Module } from '@nestjs/common';
 import { PrismaRepository, PrismaService, PrismaTransaction } from './prisma.service';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
+import { OrganizationDeletionService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.deletion.service';
+import { OrganizationDeletionRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.deletion.repository';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import { UsersRepository } from '@gitroom/nestjs-libraries/database/prisma/users/users.repository';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
@@ -87,6 +89,8 @@ import { SwipeRepository } from '@gitroom/nestjs-libraries/database/prisma/swipe
 import { SwipeService } from '@gitroom/nestjs-libraries/database/prisma/swipe/swipe.service';
 import { XVoiceRepository } from '@gitroom/nestjs-libraries/database/prisma/growth/x.voice.repository';
 import { XVoiceService } from '@gitroom/nestjs-libraries/database/prisma/growth/x.voice.service';
+import { BlockedDomainsRepository } from '@gitroom/nestjs-libraries/database/prisma/blocked-domains/blocked-domains.repository';
+import { BlockedDomainsService } from '@gitroom/nestjs-libraries/database/prisma/blocked-domains/blocked-domains.service';
 
 @Global()
 @Module({
@@ -100,6 +104,8 @@ import { XVoiceService } from '@gitroom/nestjs-libraries/database/prisma/growth/
     UsersRepository,
     OrganizationService,
     OrganizationRepository,
+    OrganizationDeletionService,
+    OrganizationDeletionRepository,
     SubscriptionService,
     SubscriptionRepository,
     NotificationService,
@@ -183,6 +189,8 @@ import { XVoiceService } from '@gitroom/nestjs-libraries/database/prisma/growth/
     GrowthToolsRepository,
     GrowthToolsService,
     SwipeService,
+    BlockedDomainsRepository,
+    BlockedDomainsService,
   ],
   get exports() {
     return this.providers;

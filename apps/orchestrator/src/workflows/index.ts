@@ -20,6 +20,7 @@ export * from './refresh.token.workflow';
 export * from './streak.workflow';
 export * from './generate.video.workflow';
 export * from './process.media.workflow';
+export * from './delete.organization.workflow';
 export * from './clipping.workflow';
 export * from './growth.workflow';
 export * from './insights.workflow';

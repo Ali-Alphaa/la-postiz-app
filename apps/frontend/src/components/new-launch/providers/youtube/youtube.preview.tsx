@@ -66,7 +66,7 @@ export const YoutubePreview: FC<{
   });
 
   return (
-    <div className="absolute left-0 top-0 gap-[12px] w-full h-full flex flex-col p-[16px] bg-bgYoutube">
+    <div className="absolute left-0 top-0 gap-[12px] w-full min-h-full flex flex-col p-[16px] bg-bgYoutube">
       <div
         style={{ background: 'url(/no-video-youtube.png)' }}
         className={clsx(
@@ -183,6 +183,35 @@ export const YoutubePreview: FC<{
           </div>
         )}
       </div>
+      {renderContent.length > 1 && (
+        <>
+          {renderContent.slice(1).map((value, index) => (
+            <div key={index} className="flex flex-col gap-[12px]">
+              <div className="flex gap-[10px] leading-[17px]">
+                <div className="h-[34px]">
+                  <img
+                    src={integration?.picture || '/no-picture.jpg'}
+                    alt="social"
+                    className="rounded-full relative z-[2] h-[34px] w-[34px]"
+                  />
+                </div>
+                <div className="flex flex-col gap-[6px] flex-1">
+                  <div className="text-[13px] font-[500]">
+                    {integration?.name}
+                  </div>
+                  <div
+                    dir="auto"
+                    className="whitespace-pre-line text-[14px] font-[400]"
+                    dangerouslySetInnerHTML={{
+                      __html: value.text,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+        </>
+      )}
     </div>
   );
 };

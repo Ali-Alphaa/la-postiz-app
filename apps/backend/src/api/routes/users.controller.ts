@@ -188,14 +188,17 @@ export class UsersController {
 
     // `user` is the impersonated account, so the admin id comes from the token.
     // Require an active impersonation session and never allow the admin's own
-    // account in the swap — either would trade away the admin's login.
+    // account in the swap — either would trade away the admin's login. A
+    // deleted account never gets a login back.
     const adminId = this.getRequestUserId(req);
     if (
       !id ||
       !adminId ||
       id === user.id ||
       adminId === user.id ||
-      adminId === id
+      adminId === id ||
+      user.deletedAt ||
+      (await this._userService.isAccountDeleted(id))
     ) {
       throw new HttpException('Invalid user to switch to', 400);
     }
@@ -207,6 +210,39 @@ export class UsersController {
     );
 
     await this._paymentService.syncCustomerEmailsAfterSwitch([kept, switched]);
+
+    return { success: true };
+  }
+
+  @Post('/purge')
+  async purgeDeletedAccount(
+    @GetUserFromRequest() user: User,
+    @Body('id') id: string,
+    @Body('safetyNets') safetyNets: boolean,
+    @Req() req: Request
+  ) {
+    if (!user.isSuperAdmin) {
+      throw new HttpException('Unauthorized', 400);
+    }
+
+    // `user` is the impersonated account, another tab can have changed it
+    if (id !== user.id) {
+      throw new HttpException(
+        'You are impersonating another account now, reload the page',
+        400
+      );
+    }
+
+    if (!user.deletedAt) {
+      throw new HttpException('This account is not deleted', 400);
+    }
+
+    console.log(
+      `Purge of account ${user.id} requested by admin ${this.getRequestUserId(
+        req
+      )}, safety nets included: ${safetyNets === true}`
+    );
+    await this._authService.purgeDeletedAccount(user.id, safetyNets === true);
 
     return { success: true };
   }

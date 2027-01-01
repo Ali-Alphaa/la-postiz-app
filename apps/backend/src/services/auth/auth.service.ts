@@ -17,6 +17,8 @@ import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
 import { isDisposableEmailDomain } from 'disposable-email-domains-js';
 import { isFakeDomain } from 'fakefilter';
+import { OrganizationDeletionService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.deletion.service';
+import { BlockedDomainsService } from '@gitroom/nestjs-libraries/database/prisma/blocked-domains/blocked-domains.service';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 
 @Injectable()
@@ -28,13 +30,22 @@ export class AuthService {
     private _providerManager: AuthProviderManager,
     private _attributionService: AttributionService,
     private _trackService: TrackService,
-    private _paymentService: PaymentService
+    private _paymentService: PaymentService,
+    private _organizationDeletionService: OrganizationDeletionService,
+    private _blockedDomainsService: BlockedDomainsService
   ) {}
 
-  // both packages ship their list and match subdomains of a listed domain
-  private isDisposableEmail(email: string) {
+  // both packages ship their list and match subdomains of a listed domain,
+  // BLOCKED_EMAIL_DOMAINS and the super admins' list (/admin/blocked-domains)
+  // do the same for the domains they don't have (yet)
+  private async isBlockedEmail(email: string) {
     const domain = email.split('@').pop();
-    return isDisposableEmailDomain(domain) || !!isFakeDomain(domain);
+
+    return (
+      (process.env.DISALLOW_DISPOSABLE_EMAILS === 'true' &&
+        (isDisposableEmailDomain(domain) || !!isFakeDomain(domain))) ||
+      (await this._blockedDomainsService.isBlockedDomain(domain))
+    );
   }
 
   async canRegister(provider: string) {
@@ -62,10 +73,7 @@ export class AuthService {
       }
       if (body instanceof CreateOrgUserDto) {
         body.email = body.email.toLowerCase();
-        if (
-          process.env.DISALLOW_DISPOSABLE_EMAILS === 'true' &&
-          this.isDisposableEmail(body.email)
-        ) {
+        if (await this.isBlockedEmail(body.email)) {
           throw new Error('This email domain is not allowed');
         }
       }
@@ -213,8 +221,7 @@ export class AuthService {
     }
 
     if (
-      process.env.DISALLOW_DISPOSABLE_EMAILS === 'true' &&
-      this.isDisposableEmail((providerUser.email || '').toLowerCase())
+      await this.isBlockedEmail((providerUser.email || '').toLowerCase())
     ) {
       throw new Error('This email domain is not allowed');
     }
@@ -382,6 +389,7 @@ export class AuthService {
       'Confirm your account deletion',
       `You have asked us to delete your account (${user.email}).<br />To confirm, open <a href="${process.env.FRONTEND_URL}/delete-account/${token}">this link</a>, then click Delete Account.<br />This deletion link is valid until ${validUntil}. If it has expired, you can delete your account yourself from Settings in the app, or contact support for a new deletion link.<br />If you did not ask for this, you can ignore this email.`
     );
+    console.log(`Deletion link issued for account ${user.id}`);
   }
 
   // Opened without signing in: the link itself is the proof, like a reset link
@@ -401,6 +409,9 @@ export class AuthService {
     }
 
     if (await this._userService.isAccountDeleted(payload.id)) {
+      console.log(
+        `Deletion link opened for account ${payload.id}: already deleted`
+      );
       return { deleted: true, valid: false };
     }
 
@@ -410,9 +421,11 @@ export class AuthService {
       !payload.expires ||
       dayjs(payload.expires).isBefore(dayjs())
     ) {
+      console.log(`Deletion link opened for account ${payload.id}: expired`);
       return { deleted: false, valid: false };
     }
 
+    console.log(`Deletion link opened for account ${payload.id}: valid`);
     return {
       deleted: false,
       valid: true,
@@ -434,6 +447,7 @@ export class AuthService {
 
     const { id } = AuthChecker.verifyJWT(token) as { id: string };
     await this.cancelBillingAndDeleteAccount(id);
+    console.log(`Account ${id} deleted from its deletion link`);
   }
 
   async cancelBillingAndDeleteAccount(userId: string) {
@@ -453,7 +467,20 @@ export class AuthService {
       }
     }
 
-    await this._userService.deleteAccount(userId);
+    const { deletedOrgs } = await this._userService.deleteAccount(userId);
+    for (const org of deletedOrgs) {
+      // not awaited and never throws: the account is deleted either way
+      this._organizationDeletionService.startDeleteOrganization(org.id);
+    }
+  }
+
+  async purgeDeletedAccount(userId: string, safetyNets: boolean) {
+    for (const org of await this._userService.purgeDeletedAccount(
+      userId,
+      safetyNets
+    )) {
+      await this._organizationDeletionService.startWorkflow(org);
+    }
   }
 
   async forgotReturn(body: ForgotReturnPasswordDto) {
