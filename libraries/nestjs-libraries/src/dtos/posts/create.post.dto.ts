@@ -79,6 +79,11 @@ export class Post {
   @IsDateString()
   date?: string;
 
+  // the automation that answers the comments of this post, empty removes it
+  @IsOptional()
+  @IsString()
+  automationId?: string;
+
   @ValidateIf((o) => o.type !== 'draft')
   @ValidateNested()
   @Type(() => EmptySettings, {
@@ -210,8 +215,7 @@ export class CreatePostDto {
   @Type(() => Series)
   series?: Series;
 
-  // explicit opt-in to publish an already-PUBLISHED post again; without it a
-  // schedule/now save targeting a published post is rejected
+  // no longer needed to publish an already-PUBLISHED post again, accepted and ignored
   @IsOptional()
   @IsBoolean()
   republish?: boolean;

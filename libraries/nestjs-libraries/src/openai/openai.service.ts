@@ -99,7 +99,7 @@ ${HOOK_CRAFT}`,
     const { clips } = (
       await openai.chat.completions.parse(
         {
-          model: 'gpt-4.1',
+          model: 'gpt-6.2-sol',
           messages: [
             {
               role: 'system',
@@ -140,10 +140,14 @@ ${HOOK_CRAFT}`,
     const generate = (
       await openai.images.generate({
         prompt,
-        model: 'chatgpt-image-latest',
+        model: 'gpt-image-2.6-sunburst',
         size: isVertical ? '1024x1536' : '1024x1024',
       })
     ).data[0];
+
+    if (!generate?.b64_json) {
+      throw new Error('Image generation returned no image data');
+    }
 
     return generate.b64_json;
   }
@@ -152,7 +156,7 @@ ${HOOK_CRAFT}`,
     return (
       (
         await openai.chat.completions.parse({
-          model: 'gpt-4.1',
+          model: 'gpt-6.2-sol',
           messages: [
             {
               role: 'system',
@@ -173,7 +177,7 @@ ${HOOK_CRAFT}`,
     return (
       (
         await openai.chat.completions.parse({
-          model: 'gpt-4.1',
+          model: 'gpt-6.2-sol',
           messages: [
             {
               role: 'system',
@@ -191,41 +195,32 @@ ${HOOK_CRAFT}`,
   }
 
   async generatePosts(content: string) {
+    // gpt-6 models do not accept the `n` parameter, so each of the 5
+    // variations of a prompt is its own request
     const posts = (
-      await Promise.all([
-        openai.chat.completions.create({
-          messages: [
-            {
-              role: 'assistant',
-              content:
-                'Generate a Twitter post from the content without emojis in the following JSON format: { "post": string } put it in an array with one element',
-            },
-            {
-              role: 'user',
-              content: content!,
-            },
-          ],
-          n: 5,
-          temperature: 1,
-          model: 'gpt-4.1',
-        }),
-        openai.chat.completions.create({
-          messages: [
-            {
-              role: 'assistant',
-              content:
-                'Generate a thread for social media in the following JSON format: Array<{ "post": string }> without emojis',
-            },
-            {
-              role: 'user',
-              content: content!,
-            },
-          ],
-          n: 5,
-          temperature: 1,
-          model: 'gpt-4.1',
-        }),
-      ])
+      await Promise.all(
+        [
+          'Generate a Twitter post from the content without emojis in the following JSON format: { "post": string } put it in an array with one element',
+          'Generate a thread for social media in the following JSON format: Array<{ "post": string }> without emojis',
+        ].flatMap((prompt) =>
+          [...new Array(5)].map(() =>
+            openai.chat.completions.create({
+              messages: [
+                {
+                  role: 'assistant',
+                  content: prompt,
+                },
+                {
+                  role: 'user',
+                  content: content!,
+                },
+              ],
+              temperature: 1,
+              model: 'gpt-6.2-sol',
+            })
+          )
+        )
+      )
     ).flatMap((p) => p.choices);
 
     return shuffle(
@@ -261,7 +256,7 @@ ${HOOK_CRAFT}`,
           content,
         },
       ],
-      model: 'gpt-4.1',
+      model: 'gpt-6.2-sol',
     });
 
     const { content: articleContent } = websiteContent.choices[0].message;
@@ -281,7 +276,10 @@ ${HOOK_CRAFT}`,
     const posts =
       (
         await openai.chat.completions.parse({
-          model: 'gpt-4.1',
+          model: 'gpt-6.2-sol',
+          // at the default effort the model spends around 40 seconds checking
+          // the lengths, low keeps them right in about a third of the time
+          reasoning_effort: 'low',
           messages: [
             {
               role: 'system',
@@ -314,7 +312,8 @@ ${HOOK_CRAFT}`,
               return (
                 (
                   await openai.chat.completions.parse({
-                    model: 'gpt-4.1',
+                    model: 'gpt-6.2-sol',
+                    reasoning_effort: 'low',
                     messages: [
                       {
                         role: 'system',
@@ -350,7 +349,7 @@ ${HOOK_CRAFT}`,
         const parse =
           (
             await openai.chat.completions.parse({
-              model: 'gpt-4.1',
+              model: 'gpt-6.2-sol',
               messages: [
                 {
                   role: 'system',
@@ -370,6 +369,8 @@ ${HOOK_CRAFT}`,
                         voiceText: z.string(),
                       })
                     )
+                    .min(3)
+                    .max(5)
                     .describe('an array of slides'),
                 }),
                 'slides'

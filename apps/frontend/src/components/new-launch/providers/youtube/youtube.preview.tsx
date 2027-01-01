@@ -1,4 +1,7 @@
 import { FC } from 'react';
+import { useWatch } from 'react-hook-form';
+import { capitalize, escape } from 'lodash';
+import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
@@ -7,8 +10,6 @@ import { textSlicer } from '@gitroom/helpers/utils/count.length';
 import { VideoOrImage } from '@gitroom/react/helpers/video.or.image';
 import { useYoutubeVideo } from '@gitroom/frontend/components/new-launch/providers/youtube/use.youtube.video';
 import clsx from 'clsx';
-import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
-import { useWatch } from 'react-hook-form';
 
 export const YoutubePreview: FC<{
   maximumCharacters?: number;
@@ -17,6 +18,10 @@ export const YoutubePreview: FC<{
   const current = useLaunchStore((state) => state.current);
   const mediaDir = useMediaDirectory();
   const { control, getValues } = useSettings();
+  const [title, privacyStatus] = useWatch({
+    control,
+    name: ['title', 'type'],
+  });
   const watchedFooter = useWatch({ control, name: 'footer' });
   const footer: string | undefined = watchedFooter ?? getValues('footer');
   const format = useYoutubeVideo(topValue?.[0]?.image?.[0]?.path);
@@ -42,15 +47,19 @@ export const YoutubePreview: FC<{
     );
 
     const finalValue =
-      newContent
-        .slice(start, end)
-        .replace(/\[\[\[([.\s\S]*?)]]]/, (match, match1) => {
+      escape(newContent.slice(start, end)).replace(
+        /\[\[\[([.\s\S]*?)]]]/,
+        (match, match1) => {
           return `<span class="font-bold font-[arial]" style="color: #ae8afc">${match1}</span>`;
-        }) +
+        }
+      ) +
       `<mark class="bg-red-500" data-tooltip-id="tooltip" data-tooltip-content="This text will be cropped">` +
-      newContent.slice(end).replace(/\[\[\[([.\s\S]*?)]]]/, (match, match1) => {
-        return `<span class="font-bold font-[arial]" style="color: #ae8afc">${match1}</span>`;
-      }) +
+      escape(newContent.slice(end)).replace(
+        /\[\[\[([.\s\S]*?)]]]/,
+        (match, match1) => {
+          return `<span class="font-bold font-[arial]" style="color: #ae8afc">${match1}</span>`;
+        }
+      ) +
       `</mark>`;
 
     return { text: finalValue, images: p.image };
@@ -75,6 +84,11 @@ export const YoutubePreview: FC<{
           />
         )}
       </div>
+      {!!title && (
+        <div dir="auto" className="text-[16px] font-[600] break-words">
+          {title}
+        </div>
+      )}
       <div className="flex items-center">
         <div className="flex flex-1 gap-[17px] items-center">
           <div>
@@ -154,19 +168,21 @@ export const YoutubePreview: FC<{
           </div>
         </div>
       </div>
-      <div
-        dir="auto"
-        className="bg-youtubeBgAction rounded-[12px] p-[12px] text-[12px] font-[400] whitespace-pre-line"
-        dangerouslySetInnerHTML={{ __html: renderContent?.[0]?.text }}
-      />
-      {!!footer?.trim() && (
+      <div className="bg-youtubeBgAction rounded-[12px] p-[12px] text-[12px] font-[400] flex flex-col gap-[8px]">
+        {!!privacyStatus && (
+          <div className="font-[600]">{capitalize(privacyStatus)}</div>
+        )}
         <div
           dir="auto"
-          className="bg-youtubeBgAction rounded-[12px] p-[12px] text-[12px] font-[400] whitespace-pre-line"
-        >
-          {footer.trim()}
-        </div>
-      )}
+          className="whitespace-pre-line"
+          dangerouslySetInnerHTML={{ __html: renderContent?.[0]?.text }}
+        />
+        {!!footer?.trim() && (
+          <div dir="auto" className="whitespace-pre-line">
+            {footer.trim()}
+          </div>
+        )}
+      </div>
     </div>
   );
 };
