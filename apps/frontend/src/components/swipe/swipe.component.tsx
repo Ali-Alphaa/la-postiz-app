@@ -116,6 +116,16 @@ const EntryMeta: FC<{ entry: SwipeEntry }> = ({ entry }) => {
       <div className="whitespace-pre-wrap break-words text-[14px]">
         {entry.content}
       </div>
+      {!!entry.imagePath && (
+        <a href={entry.imagePath} target="_blank" rel="noreferrer">
+          <img
+            src={entry.imagePath}
+            alt=""
+            loading="lazy"
+            className="w-full h-auto rounded-[8px] border border-newTableBorder"
+          />
+        </a>
+      )}
       {!!entry.whyItWorks && (
         <div className="text-[12px] text-textItemBlur">
           <b>{t('swipe_why_it_works', 'Why it works:')}</b> {entry.whyItWorks}
