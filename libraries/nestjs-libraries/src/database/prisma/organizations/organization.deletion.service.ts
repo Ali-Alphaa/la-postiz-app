@@ -195,6 +195,7 @@ export class OrganizationDeletionService {
     if (!keepFiles) {
       await repository.overwriteClippings(org);
     }
+    await repository.deleteMarketingData(org, keepFiles);
     await repository.overwriteSettings(org);
     await repository.overwriteUniqueSettings(org);
     await repository.overwriteOrganization(org);

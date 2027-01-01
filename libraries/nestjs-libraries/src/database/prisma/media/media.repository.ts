@@ -8,7 +8,8 @@ export class MediaRepository {
   constructor(
     private _media: PrismaRepository<'media'>,
     private _posts: PrismaRepository<'post'>,
-    private _integration: PrismaRepository<'integration'>
+    private _integration: PrismaRepository<'integration'>,
+    private _musicTrack: PrismaRepository<'musicTrack'>
   ) {}
 
   saveFile(org: string, fileName: string, filePath: string, originalName?: string) {
@@ -161,6 +162,17 @@ export class MediaRepository {
       orderBy: { id: 'asc' },
       take: 500,
       select: { id: true, path: true, thumbnail: true },
+    });
+  }
+
+  // also the tracks the user removed, their files are still stored
+  getDeletedOrganizationTracks(org: string) {
+    return this._musicTrack.model.musicTrack.findMany({
+      where: {
+        organizationId: org,
+        organization: { deletedAt: { not: null } },
+      },
+      select: { path: true },
     });
   }
 

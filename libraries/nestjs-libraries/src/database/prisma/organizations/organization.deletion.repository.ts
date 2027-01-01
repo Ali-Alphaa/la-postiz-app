@@ -426,6 +426,58 @@ export class OrganizationDeletionRepository {
     });
   }
 
+  // The tables of the marketing tools hold no billing history and nothing else
+  // links to them, so their rows are removed, with their children. The music
+  // tracks are the only record of their files
+  async deleteMarketingData(org: string, keepFiles: boolean) {
+    // a one to one relation can only be deleted when the row is there
+    const select = { select: { organizationId: true } };
+    const single = await this._organization.model.organization.findUnique({
+      where: { id: org },
+      select: {
+        growthSettings: select,
+        brandKit: select,
+        bioPage: select,
+        xVoiceProfile: select,
+      },
+    });
+    const all = { deleteMany: {} };
+
+    await this._organization.model.organization.update({
+      where: { id: org },
+      data: {
+        ...(single?.growthSettings ? { growthSettings: { delete: true } } : {}),
+        ...(single?.brandKit ? { brandKit: { delete: true } } : {}),
+        ...(single?.bioPage ? { bioPage: { delete: true } } : {}),
+        ...(single?.xVoiceProfile ? { xVoiceProfile: { delete: true } } : {}),
+        ...(keepFiles ? {} : { musicTracks: all }),
+        swipeEntries: all,
+        swipeRuns: all,
+        conversions: all,
+        leadMagnets: all,
+        postLabels: all,
+        campaigns: all,
+        campaignPosts: all,
+        mixTargets: all,
+        weeklyReviews: all,
+        inboxItems: all,
+        dmAutomations: all,
+        postEngagements: all,
+        recycleSettings: all,
+        postRecycles: all,
+        abExperiments: all,
+        competitors: all,
+        xAuthorBaselines: all,
+        xViralTweets: all,
+        xRepurposes: all,
+        xFetcherUsages: all,
+        xNativeSchedules: all,
+        xVoices: all,
+      },
+      select: { id: true },
+    });
+  }
+
   // The rows with a text that has to stay unique
   async overwriteUniqueSettings(org: string) {
     const where = { organizationId: org };

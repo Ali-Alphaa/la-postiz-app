@@ -81,6 +81,13 @@ const USABLE_AS_IS = new Set([
   '.gif',
 ]);
 
+// with a slash at the end of the bucket url the same file has two links
+const links = (path: string) => {
+  const name = path.split('/').pop();
+  const base = path.slice(0, path.lastIndexOf('/')).replace(/\/+$/, '');
+  return [`${base}/${name}`, `${base}//${name}`];
+};
+
 @Injectable()
 export class MediaService {
   private storage = UploadFactory.createStorage();
@@ -107,15 +114,34 @@ export class MediaService {
       cursor
     );
 
+    // a row can point at a link someone typed, or at a file of someone else
+    const others = new Set(
+      await this._mediaRepository.getPathsOfOthers(
+        org,
+        media
+          .flatMap((m) => [m.path, m.path.replace(/\.mp4$/, '.jpg')])
+          .flatMap(links)
+      )
+    );
+    const isOurs = (url: string) =>
+      this.storage.isStoredUrl(url) && !links(url).some((p) => others.has(p));
+
     const removed: string[] = [];
     for (let i = 0; i < media.length; i += 50) {
       await Promise.all(
         media.slice(i, i + 50).map(async ({ id, path, thumbnail }) => {
           try {
-            await this.storage.removeFile(path);
+            if (isOurs(path)) {
+              await this.storage.removeFile(path);
+            }
             // the thumbnail url comes from the client and can point at a file
             // of someone else, only the one rendered next to a clip is ours
-            if (thumbnail && thumbnail === path.replace(/\.mp4$/, '.jpg')) {
+            if (
+              thumbnail &&
+              thumbnail !== path &&
+              thumbnail === path.replace(/\.mp4$/, '.jpg') &&
+              isOurs(thumbnail)
+            ) {
               await this.storage.removeFile(thumbnail);
             }
             removed.push(id);
@@ -127,11 +153,15 @@ export class MediaService {
     }
 
     await this._mediaRepository.markMediaDeleted(org, removed);
-    // the older custom thumbnails have no media record of their own
-    const failed = await this.removeUnrecordedFiles(
-      org,
-      media.map((m) => m.thumbnail)
-    );
+    // the older custom thumbnails have no media record of their own, and the
+    // music tracks never had one
+    const tracks = cursor
+      ? []
+      : await this._mediaRepository.getDeletedOrganizationTracks(org);
+    const failed = await this.removeUnrecordedFiles(org, [
+      ...media.map((m) => m.thumbnail),
+      ...tracks.map((t) => t.path),
+    ]);
     return {
       cursor: media.length ? media[media.length - 1].id : null,
       failed: media.length - removed.length + failed,
@@ -204,12 +234,6 @@ export class MediaService {
       return 0;
     }
 
-    // with a slash at the end of the bucket url the same file has two links
-    const links = (path: string) => {
-      const name = path.split('/').pop();
-      const base = path.slice(0, path.lastIndexOf('/')).replace(/\/+$/, '');
-      return [`${base}/${name}`, `${base}//${name}`];
-    };
     const recorded = new Set(
       (
         await this._mediaRepository.getOrganizationMediaByPaths(

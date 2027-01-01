@@ -7,6 +7,7 @@ import {
 import { LeadLinksRepository } from '@gitroom/nestjs-libraries/database/prisma/lead-links/lead.links.repository';
 import { AnthropicService } from '@gitroom/nestjs-libraries/anthropic/anthropic.service';
 import { XVoiceService } from '@gitroom/nestjs-libraries/database/prisma/growth/x.voice.service';
+import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import {
   LeadMagnetDto,
   LeadMessageDto,
@@ -17,6 +18,8 @@ import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 
 @Injectable()
 export class LeadLinksService {
+  private storage = UploadFactory.createStorage();
+
   constructor(
     private _repository: LeadLinksRepository,
     private _anthropicService: AnthropicService,
@@ -60,22 +63,37 @@ export class LeadLinksService {
     );
   }
 
-  // posts attach media library rows, one is kept per cover
+  // posts attach media library rows, one is kept per cover. A row owns its
+  // file: a cover that is not in the library is copied into it, so removing the
+  // media of the organization never removes a file of someone else
   async coverMedia(orgId: string, id: string) {
     const magnet = await this.magnetOrFail(orgId, id);
     if (!magnet.coverUrl) {
       throw new BadRequestException('This lead magnet has no cover');
     }
     if (magnet.coverMediaId) {
-      return { id: magnet.coverMediaId, path: magnet.coverUrl };
+      const saved = await this._mediaService.getMediaById(magnet.coverMediaId);
+      if (saved) {
+        return { id: saved.id, path: saved.path };
+      }
     }
-    const media = await this._mediaService.saveFile(
-      orgId,
-      magnet.coverUrl.split('?')[0].split('/').pop()!,
-      magnet.coverUrl
-    );
+    const media =
+      (await this._mediaService.getMediaByPath(orgId, magnet.coverUrl)) ||
+      (await this.copyCover(orgId, magnet.coverUrl));
     await this._repository.saveCoverMedia(id, media.id);
-    return { id: media.id, path: magnet.coverUrl };
+    return { id: media.id, path: media.path };
+  }
+
+  private async copyCover(orgId: string, url: string) {
+    let path: string;
+    try {
+      path = await this.storage.uploadSimple(url);
+    } catch (err) {
+      throw new BadRequestException(
+        'The cover could not be copied, use a public https picture link'
+      );
+    }
+    return this._mediaService.saveFile(orgId, path.split('/').pop()!, path);
   }
 
   async updateMessage(orgId: string, id: string, body: LeadMessageDto) {
