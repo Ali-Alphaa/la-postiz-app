@@ -68,7 +68,7 @@ const defaultFilters: XLibraryFilters = {
   niche: 'on',
   source: '',
   minRatio: '',
-  sort: 'ratio',
+  sort: 'recent',
 };
 
 // the X channels of the organization: the library posts only to X
