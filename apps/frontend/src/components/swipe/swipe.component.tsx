@@ -275,6 +275,45 @@ const SwipeCard: FC<{ entry: SwipeEntry; edit: () => void }> = ({
   const modals = useModals();
   const toaster = useToaster();
   const t = useT();
+  const openEditor = useOpenEditor();
+  const [opening, setOpening] = useState(false);
+
+  // the composer gets the saved wording untouched, and the saved picture
+  const postAsIs = useCallback(async () => {
+    setOpening(true);
+    try {
+      let images: Array<{ id: string; path: string }> | undefined;
+      if (entry.imagePath) {
+        // the composer needs the media id, the entry only keeps the address
+        for (let page = 1, pages = 1; page <= pages && !images; page++) {
+          const response = await fetch(`/media?page=${page}`);
+          if (!response.ok) break;
+          const media = await response.json();
+          pages = media.pages;
+          const found = media.results.find(
+            (p: { path: string }) => p.path === entry.imagePath
+          );
+          if (found) images = [{ id: found.id, path: found.path }];
+        }
+        if (!images) {
+          toaster.show(
+            t(
+              'swipe_image_not_found',
+              'The picture is not in Media: attach it in the composer'
+            ),
+            'warning'
+          );
+        }
+      }
+      await openEditor(
+        entry.threadParts?.length ? entry.threadParts : [entry.content],
+        undefined,
+        images
+      );
+    } finally {
+      setOpening(false);
+    }
+  }, [entry, openEditor, t]);
 
   const star = useCallback(async () => {
     await fetch(`/swipe/${entry.id}/star`, {
@@ -332,8 +371,13 @@ const SwipeCard: FC<{ entry: SwipeEntry; edit: () => void }> = ({
         </button>
       </div>
       <EntryMeta entry={entry} />
-      <div className="flex gap-[8px] items-center mt-auto">
-        <Button onClick={repurpose}>{t('swipe_repurpose', 'Repurpose')}</Button>
+      <div className="flex gap-[8px] items-center flex-wrap mt-auto">
+        <Button onClick={postAsIs} disabled={opening}>
+          {t('swipe_post_as_is', 'Post as is')}
+        </Button>
+        <Button secondary={true} onClick={repurpose}>
+          {t('swipe_repurpose', 'Repurpose')}
+        </Button>
         <Button secondary={true} onClick={allPlatforms}>
           {t('swipe_all_platforms', 'All platforms')}
         </Button>
