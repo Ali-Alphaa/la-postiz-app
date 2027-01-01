@@ -12,6 +12,7 @@ export interface SwipeEntry {
   content: string;
   author?: string | null;
   sourceUrl?: string | null;
+  imagePath?: string | null;
   formatTag?: string | null;
   topicTags: string[];
   whyItWorks?: string | null;
